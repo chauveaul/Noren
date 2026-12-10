@@ -292,6 +292,11 @@ impl Module for Cava {
                 if paused {
                     continue;
                 }
+                if crate::schedule::pause_point().await {
+                    // Locked or asleep meanwhile: drop what piled up.
+                    let _ = tap.take();
+                    buf.clear();
+                }
                 let got = tap.take();
                 buf.extend(got);
                 if buf.len() > N {

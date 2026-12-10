@@ -5,6 +5,19 @@ use std::path::Path;
 
 use noren_css::{Severity, Stylesheet};
 
+/// Errors GTK raises on the same input (its rule or declaration is dropped there too), so
+/// they're the expected outcome, with the GTK 3 behaviour.
+const GTK_REJECTS: &[(&str, &str)] = &[
+    (
+        "unsupported selector syntax near Number",
+        "`.3` isn't a class: a name can't start with a digit (\"Expected a valid name for class\")",
+    ),
+    (
+        "a gradient needs at least two color stops",
+        "gtkcssimagelinear: \"needs at least two color stops\"",
+    ),
+];
+
 #[test]
 fn corpus_stylesheets_parse_without_errors() {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/corpus/files");
@@ -26,7 +39,9 @@ fn corpus_stylesheets_parse_without_errors() {
         let sheet = Stylesheet::load(&path).unwrap();
         for d in sheet.diagnostics_at_least(Severity::Warning) {
             // Imported theme files (pywal caches, sibling colors.css) aren't part of the corpus.
-            if d.severity == Severity::Error && !d.message.starts_with("cannot @import") {
+            let expected = d.message.starts_with("cannot @import")
+                || GTK_REJECTS.iter().any(|(m, _)| d.message.starts_with(m));
+            if d.severity == Severity::Error && !expected {
                 errors += 1;
             }
             report.push_str(&format!("{}: {d}\n", e.file_name().to_string_lossy()));

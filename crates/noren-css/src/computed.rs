@@ -726,6 +726,8 @@ pub struct Styler {
     sheets: Vec<(Stylesheet, Index)>,
     pub theme: HashMap<String, ColorExpr>,
     pub scheme: ColorScheme,
+    /// Accessibility display settings for `@media (prefers-reduced-motion)` and friends.
+    pub prefs: crate::stylesheet::Prefs,
     /// The display the styled bar is on, for `@noren-display`.
     pub display: Option<String>,
 }
@@ -748,6 +750,7 @@ impl Styler {
             sheets: vec![],
             theme: theme::defaults(scheme),
             scheme,
+            prefs: Default::default(),
             display: None,
         };
         for sheet in [ua, user] {
@@ -821,7 +824,10 @@ impl Styler {
             let mut best: HashMap<u32, u32> = HashMap::new();
             for (ri, si) in candidates {
                 let rule = &sheet.rules[ri as usize];
-                if !rule.condition.applies(self.scheme, self.display.as_deref()) {
+                if !rule
+                    .condition
+                    .applies_with(self.scheme, self.prefs, self.display.as_deref())
+                {
                     continue;
                 }
                 let sel = &rule.selectors[si as usize];

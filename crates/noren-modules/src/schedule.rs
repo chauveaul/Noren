@@ -30,6 +30,79 @@ pub struct Ticker {
     next: SystemTime,
 }
 
+/// A pause switch async code can wait on.
+#[derive(Debug, Default)]
+pub struct Gate {
+    paused: std::sync::atomic::AtomicBool,
+    resumed: tokio::sync::Notify,
+}
+
+impl Gate {
+    pub fn set(&self, paused: bool) {
+        self.paused
+            .store(paused, std::sync::atomic::Ordering::SeqCst);
+        if !paused {
+            self.resumed.notify_waiters();
+        }
+    }
+
+    pub fn is_paused(&self) -> bool {
+        self.paused.load(std::sync::atomic::Ordering::SeqCst)
+    }
+
+    /// Waits while paused; true if it waited.
+    pub async fn wait(&self) -> bool {
+        let mut waited = false;
+        loop {
+            let n = self.resumed.notified();
+            if !self.is_paused() {
+                return waited;
+            }
+            waited = true;
+            n.await;
+        }
+    }
+}
+
+fn gate() -> &'static Gate {
+    static G: std::sync::OnceLock<Gate> = std::sync::OnceLock::new();
+    G.get_or_init(Gate::default)
+}
+
+static LOW_POWER: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Low Power Mode on or off (NORE-454): unaligned tickers then wait twice as long. Aligned ones
+/// (the clock) keep their schedule.
+pub fn set_low_power(on: bool) {
+    LOW_POWER.store(on, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// The interval a ticker actually waits.
+pub fn effective_interval(interval: Duration, align: bool, low_power: bool) -> Duration {
+    if low_power && !align {
+        interval * 2
+    } else {
+        interval
+    }
+}
+
+/// Pauses or resumes polling everywhere (NORE-99): the host pauses while the screen is locked
+/// or asleep, or another user is active. Tickers and [`pause_point`]s wait; on resume they run
+/// at once.
+pub fn set_paused(paused: bool) {
+    gate().set(paused);
+}
+
+/// Whether polling is paused (for worker threads that can't await).
+pub fn paused() -> bool {
+    gate().is_paused()
+}
+
+/// Waits while polling is paused; returns at once otherwise. True if it waited.
+pub async fn pause_point() -> bool {
+    gate().wait().await
+}
+
 /// The next multiple of `interval` (since the epoch) strictly after `now`.
 pub fn next_boundary(now: SystemTime, interval: Duration) -> SystemTime {
     let step = interval.as_nanos().max(1);
@@ -66,7 +139,11 @@ impl Ticker {
         self.next = if self.align {
             next_boundary(now, self.interval)
         } else {
-            now + self.interval
+            now + effective_interval(
+                self.interval,
+                false,
+                LOW_POWER.load(std::sync::atomic::Ordering::Relaxed),
+            )
         };
     }
 
@@ -75,6 +152,11 @@ impl Ticker {
         // Coarser steps for long intervals: the leeway is a tenth of the interval, capped.
         let step = (self.interval / 10).clamp(Duration::from_millis(250), MAX_STEP);
         loop {
+            if pause_point().await {
+                // Back from a pause: tick now so nothing shows stale values.
+                self.schedule_after(SystemTime::now());
+                return;
+            }
             let now = SystemTime::now();
             match self.next.duration_since(now) {
                 Ok(left) if !left.is_zero() => tokio::time::sleep(left.min(step)).await,
@@ -171,6 +253,32 @@ pub fn running_providers() -> usize {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn low_power_stretches_unaligned_tickers() {
+        let s = Duration::from_secs(5);
+        assert_eq!(effective_interval(s, false, true), Duration::from_secs(10));
+        assert_eq!(effective_interval(s, true, true), s, "the clock keeps time");
+        assert_eq!(effective_interval(s, false, false), s);
+    }
+
+    #[tokio::test]
+    async fn gates_hold_until_resumed() {
+        // A local gate: the global one would stall other tests' tickers.
+        let g = std::sync::Arc::new(Gate::default());
+        assert!(!g.wait().await);
+        g.set(true);
+        let g2 = g.clone();
+        let waiter = tokio::spawn(async move { g2.wait().await });
+        tokio::time::sleep(Duration::from_millis(30)).await;
+        assert!(!waiter.is_finished());
+        g.set(false);
+        let waited = tokio::time::timeout(Duration::from_secs(1), waiter)
+            .await
+            .expect("resumed at once")
+            .unwrap();
+        assert!(waited);
+    }
+
     use super::*;
     use std::sync::atomic::{AtomicUsize, Ordering};
 

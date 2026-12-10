@@ -332,6 +332,7 @@ impl Module for Taskbar {
                 tokio::select! {
                     r = rx.changed() => if r.is_err() { return },
                     _ = poll.tick() => {
+                        crate::schedule::pause_point().await;
                         apps = tokio::task::spawn_blocking(read_apps).await.unwrap_or_default();
                     }
                     cmd = ctx.commands.recv() => match cmd {

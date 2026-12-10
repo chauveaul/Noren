@@ -60,6 +60,16 @@ pub fn subscribe(b: Backend) -> Subscription<State> {
     }
 }
 
+/// Reads a polled backend's state once (makiwm's arrives on its event stream: empty here).
+pub fn read(b: Backend) -> State {
+    match b {
+        Backend::Niri => State::default(),
+        Backend::Aerospace => aerospace_state(),
+        Backend::Yabai => yabai_state(),
+        Backend::Spaces => spaces_state(),
+    }
+}
+
 /// Wakes a polled backend now (`noren msg update yabai/workspaces`, a yabai signal).
 pub fn refresh(b: Backend) {
     if let Some(n) = wakers().get(&b) {
@@ -86,6 +96,7 @@ fn poll(key: &str, every: Duration, read: fn() -> State) -> Subscription<State> 
     };
     provider(key, State::default(), move |tx| async move {
         loop {
+            crate::schedule::pause_point().await;
             let s = tokio::task::spawn_blocking(read).await.unwrap_or_default();
             tx.send_if_modified(|old| {
                 let changed = *old != s;
@@ -111,7 +122,14 @@ fn run_json(program: &str, args: &[&str]) -> Option<Value> {
         .flatten()
 }
 
+/// `NOREN_AEROSPACE_BIN` / `NOREN_YABAI_BIN` (an install elsewhere, or a fake in tests),
+/// else Homebrew's paths, else `PATH`.
 fn program(name: &str) -> String {
+    if let Ok(p) = std::env::var(format!("NOREN_{}_BIN", name.to_ascii_uppercase())) {
+        if !p.is_empty() {
+            return p;
+        }
+    }
     ["/opt/homebrew/bin", "/usr/local/bin"]
         .iter()
         .map(|d| format!("{d}/{name}"))

@@ -57,6 +57,8 @@ pub fn plist(exe: &Path, log: &Path) -> String {
     <key>SuccessfulExit</key>
     <false/>
   </dict>
+  <key>ThrottleInterval</key>
+  <integer>10</integer>
   <key>ProcessType</key>
   <string>Interactive</string>
   <key>LimitLoadToSessionType</key>
@@ -102,7 +104,8 @@ pub fn run(action: LoginAction) -> Result<()> {
                     exe.display()
                 );
             }
-            let log = home()?.join("Library/Logs/noren.log");
+            // noren writes its own rotating log; this catches only what bypasses it (aborts).
+            let log = home()?.join("Library/Logs/noren/launchd.log");
             std::fs::create_dir_all(path.parent().expect("has a parent"))?;
             std::fs::create_dir_all(log.parent().expect("has a parent"))?;
             std::fs::write(&path, plist(&exe, &log))?;

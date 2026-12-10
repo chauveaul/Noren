@@ -47,6 +47,10 @@ noren-macos.workspace = true
 serde_json.workspace = true
 noren-config.workspace = true
 noren-ipc.workspace = true
+noren-format.workspace = true
 libc.workspace = true
 noren-modules.workspace = true
 tokio.workspace = true
+
+[dev-dependencies]
+png.workspace = true

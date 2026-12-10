@@ -372,7 +372,9 @@ fn render(cfg: &Config, st: &LabelState, info: &Info, rates: Rates) -> Content {
         extra.push("vpn".to_string());
     }
     if info.essid_unavailable {
+        // macOS hides the SSID without Location (NORE-112).
         extra.push("essid-unavailable".to_string());
+        extra.push("no-permission".to_string());
     }
     let mut c = st.render(
         &cfg.label,

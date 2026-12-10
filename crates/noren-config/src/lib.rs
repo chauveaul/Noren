@@ -9,6 +9,7 @@ pub mod load;
 pub mod menu;
 pub mod paths;
 pub mod schema;
+pub mod trust;
 
 pub use load::{load, LoadError, Loaded};
 pub use paths::{

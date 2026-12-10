@@ -258,6 +258,45 @@ mod tests {
         assert_eq!(d[0].connector, "eDP-1-maki");
     }
 
+    // NORE-458: names after unplugging, in clamshell (externals only) and after replugging.
+    #[test]
+    fn hotplug_keeps_names_stable() {
+        let names = |ds: &mut Vec<Display>| {
+            assign_names(ds, &|_| None);
+            let mut v: Vec<(String, String)> = ds
+                .iter()
+                .map(|d| (d.connector.clone(), d.name.clone()))
+                .collect();
+            v.sort();
+            v
+        };
+        let desk = || {
+            vec![
+                disp(1, "Built-in Retina Display", 0.0, true),
+                disp(2, "DELL U2720Q", 1800.0, false),
+                disp(3, "LG UltraFine", 4360.0, false),
+            ]
+        };
+        let full = names(&mut desk());
+        assert!(full.contains(&("eDP-1".into(), "Built-in Retina Display".into())));
+        // Unplug the LG: the others keep their names.
+        let mut two = desk();
+        two.pop();
+        let two = names(&mut two);
+        assert!(two.iter().all(|n| full.contains(n)), "{two:?} vs {full:?}");
+        // Clamshell: the lid closes, the built-in panel goes away.
+        let mut shut: Vec<Display> = desk().into_iter().filter(|d| !d.builtin).collect();
+        let shut = names(&mut shut);
+        assert_eq!(shut.len(), 2);
+        assert!(shut.iter().all(|(c, _)| c.starts_with("DP-")), "{shut:?}");
+        assert!(
+            shut.iter().all(|n| full.contains(n)),
+            "{shut:?} vs {full:?}"
+        );
+        // Back to the full desk: the same names as before.
+        assert_eq!(names(&mut desk()), full);
+    }
+
     #[test]
     fn waybar_output_semantics() {
         let n = names();

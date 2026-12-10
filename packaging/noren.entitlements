@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Hardened-runtime entitlements for a notarized Noren.app (NORE-484; docs/security.md).
+     noren isn't sandboxed: it reads other apps' windows and menu-bar extras and runs your
+     scripts, which the App Sandbox forbids. Each key below is needed by a feature; nothing else
+     is granted. -->
+<plist version="1.0">
+<dict>
+  <!-- cffi modules (ADR-006) are your own dylibs, not signed by Noren's team. -->
+  <key>com.apple.security.cs.disable-library-validation</key>
+  <true/>
+  <!-- network: the Wi-Fi name is location data. -->
+  <key>com.apple.security.personal-information.location</key>
+  <true/>
+  <!-- Scripts in custom modules and on-click commands that talk to other apps (osascript). -->
+  <key>com.apple.security.automation.apple-events</key>
+  <true/>
+</dict>
+</plist>

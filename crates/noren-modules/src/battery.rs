@@ -526,6 +526,12 @@ mod tests {
     }
 
     #[test]
+    fn no_battery_hides() {
+        // NORE-462: a Mac mini or Studio has no power source at all.
+        assert_eq!(read(&Snapshot::default(), &Options::default()), None);
+    }
+
+    #[test]
     fn statuses() {
         let mut idle = charging();
         idle.sources[0]["Is Charging"] = json!(false);

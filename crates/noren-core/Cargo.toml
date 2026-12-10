@@ -16,5 +16,7 @@ workspace = true
 noren-css.workspace = true
 serde_json.workspace = true
 taffy.workspace = true
-thiserror.workspace = true
-tracing.workspace = true
+
+[dev-dependencies]
+noren-config.workspace = true
+insta.workspace = true

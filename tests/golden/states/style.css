@@ -1,0 +1,8 @@
+* { font-family: Menlo; font-size: 12px; min-height: 0; }
+window#waybar { background: #1e1e2e; color: #cdd6f4; border-bottom: 2px solid #45475a; }
+.module { padding: 0 8px; border-radius: 6px; background: #313244; }
+#custom-ws2.active { background: #cba6f7; color: #11111b; }
+#custom-cpu.critical { background: #f38ba8; color: #11111b; }
+#custom-battery.warning { background: #f9e2af; color: #11111b; }
+#stats { background: #45475a; border-radius: 8px; padding: 0 4px; }
+#custom-hidden { background: red; min-width: 40px; }

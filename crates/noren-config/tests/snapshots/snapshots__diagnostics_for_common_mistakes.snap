@@ -1,0 +1,10 @@
+---
+source: crates/noren-config/tests/snapshots.rs
+expression: "out.join(\"\\n\")"
+---
+warning: bar "main" › height: expected integer, found string
+warning: bar "main" › batery: unknown module type `batery`; did you mean `battery`?
+warning: bar "main" › clock › format: expected string, found integer
+warning: bar "main" › custom/x › exec: expected string, found integer
+warning: bar "main" › sway/workspaces: `sway/workspaces` isn't available on macOS: use `niri/*` (makiwm), or noren's `aerospace/*` / `yabai/*` modules
+warning: bar 1 › modules-center: expected array, found string

@@ -6,9 +6,16 @@ on:
   pull_request:
     branches: [main]
 
+# A newer push to the same branch or PR cancels the run in progress (NORE-479).
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 env:
   CARGO_TERM_COLOR: always
   RUSTFLAGS: -D warnings
+  # Incremental artifacts only bloat the cache in CI.
+  CARGO_INCREMENTAL: 0
 
 jobs:
   lint:
@@ -20,6 +27,8 @@ jobs:
       - name: Install Rust toolchain
         run: rustup show active-toolchain || rustup toolchain install
       - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: lint
       - name: Check formatting
         run: cargo fmt --all -- --check
       - name: Clippy (all features)
@@ -27,17 +36,27 @@ jobs:
       - name: Clippy (no module features)
         run: cargo clippy -p noren --no-default-features -- -D warnings
 
+  # NORE-477: every supported macOS the runners offer. Behaviour that differs by version
+  # (menu-bar extras, Location, audio taps) is behind runtime checks; this proves it builds and
+  # the platform-free and fake-provider tests pass on each.
   test:
-    name: test & build (Apple Silicon)
-    runs-on: macos-latest
+    name: test (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-14, macos-15, macos-26]
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - name: Install Rust toolchain
         run: rustup show active-toolchain || rustup toolchain install
       - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: test-${{ matrix.os }}
       - name: Test
         run: cargo test --workspace --all-features
       - name: Test each module group on its own
+        if: matrix.os == 'macos-26'
         run: |
           for f in clock system network audio media power wm-makiwm wm-aerospace wm-yabai tray bluetooth privacy scripting; do
             echo "::group::$f"
@@ -47,6 +66,78 @@ jobs:
       - name: Build release binary
         run: cargo build --release -p noren
 
+  # NORE-447: restyle and layout budgets (docs/performance.md), release build.
+  perf:
+    name: performance budgets
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Rust toolchain
+        run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: release
+      - run: cargo test --release -p noren-core --test perf -- --ignored --nocapture
+
+  # NORE-472: real bars drawn offscreen against tests/golden. Goldens are per backing scale;
+  # the ones committed were recorded @2x, runners draw @1x. Until @1x goldens are committed (from
+  # this job's artifact), a mismatch doesn't fail the build.
+  golden:
+    name: golden images
+    runs-on: macos-26
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Rust toolchain
+        run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: test-macos-26
+      - run: cargo test -p noren --test golden -- --ignored --nocapture
+      - name: Upload actual, diff and newly recorded images
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: golden-images
+          path: |
+            target/golden/
+            tests/golden/**/expected@*.png
+
+  # NORE-470: line coverage of the platform-free crates.
+  coverage:
+    name: coverage (pure crates ≥ 85 %)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Rust toolchain
+        run: rustup show active-toolchain || rustup toolchain install && rustup component add llvm-tools-preview
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: coverage
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-llvm-cov
+      - run: cargo llvm-cov -p noren-core -p noren-css -p noren-config -p noren-format -p noren-ipc --fail-under-lines 85 --summary-only
+
+  # NORE-475: the waybar corpus (pinned public configs, fetched rather than committed).
+  corpus:
+    name: waybar corpus
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Rust toolchain
+        run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: test-macos-26
+      - run: scripts/fetch-corpus.sh
+      - run: cargo test -p noren-config -p noren-css --test corpus -- --nocapture
+      - run: cargo build -p noren && python3 scripts/corpus-report.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: corpus-report
+          path: docs/testing/corpus-report.md
+
   msrv:
     name: MSRV (1.88)
     runs-on: macos-latest
@@ -55,6 +146,8 @@ jobs:
       - name: Install MSRV toolchain
         run: rustup toolchain install 1.88 --profile minimal
       - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: msrv
       - name: Check
         run: cargo +1.88 check --workspace --all-targets --all-features
 
@@ -75,3 +168,14 @@ jobs:
       - uses: rustsec/audit-check@v2
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
+
+  # NORE-478: dependencies declared but not used.
+  machete:
+    name: cargo-machete
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-machete
+      - run: cargo machete

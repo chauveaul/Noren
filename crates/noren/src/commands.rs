@@ -239,6 +239,83 @@ pub fn print_raw(s: &str) {
 }
 
 /// `noren doctor`: what noren sees, and whether it's healthy (NORE-403).
+/// Prints the permissions the config uses (or all of them, unused ones marked) and returns
+/// how many are missing for a module that needs them.
+fn permission_report(config: Option<&std::path::Path>) -> i32 {
+    use noren_core::permissions::{used, Permission};
+    use noren_macos::permissions::{state, State};
+    let value = config
+        .and_then(|p| crate::config::load(Some(p), None).ok())
+        .map(|l| l.value)
+        .or_else(|| {
+            noren_config::load::parse_str(noren_config::DEFAULT_CONFIG, "default".as_ref()).ok()
+        })
+        .unwrap_or_default();
+    let used = used(&value);
+    let mut missing = 0;
+    for p in Permission::ALL {
+        let st = state(p);
+        let users = used.iter().find(|(q, _)| *q == p).map(|(_, u)| u);
+        let Some(users) = users else {
+            println!(
+                "· {}",
+                noren_core::i18n::tr(
+                    "report-unused",
+                    &[("permission", &p.title()), ("state", &st.describe())]
+                )
+            );
+            continue;
+        };
+        let required = users.iter().any(|(_, n)| n.required);
+        let bad = !st.ok();
+        // Degraded modules warn (!); a module that can't work without it fails (✗).
+        if bad && required {
+            missing += 1;
+        }
+        println!(
+            "{} {}",
+            if !bad {
+                "✓"
+            } else if required {
+                "✗"
+            } else {
+                "!"
+            },
+            noren_core::i18n::tr(
+                "report-line",
+                &[("permission", &p.title()), ("state", &st.describe())]
+            )
+        );
+        for (name, need) in users {
+            println!("    {name}: {}", need.reason());
+        }
+        if bad && st != State::NeedsBundle {
+            println!(
+                "    {}",
+                noren_core::i18n::tr("report-fix", &[("pane", &p.pane()), ("name", p.name())])
+            );
+        }
+    }
+    missing
+}
+
+/// `noren permissions [open <name>]`.
+pub fn permissions(cli: &Cli, action: Option<&crate::cli::PermissionsAction>) -> Result<i32> {
+    match action {
+        Some(crate::cli::PermissionsAction::Open { name }) => {
+            let p = noren_core::permissions::Permission::parse(name)
+                .ok_or_else(|| anyhow::anyhow!("unknown permission {name}"))?;
+            noren_macos::permissions::open_settings(p)?;
+            Ok(0)
+        }
+        None => {
+            let sources = Sources::new(cli.config.clone(), cli.style.clone(), cli.bar.clone());
+            let missing = permission_report(sources.config_path().as_deref());
+            Ok(i32::from(missing > 0))
+        }
+    }
+}
+
 pub fn doctor(cli: &Cli) -> Result<i32> {
     let mut problems = 0;
     let mut check = |ok: bool, what: String| {
@@ -314,67 +391,22 @@ pub fn doctor(cli: &Cli) -> Result<i32> {
         Err(e) => println!("· login item: {e}"),
     }
 
-    // The tray needs Accessibility (list and click menu-bar extras) and Screen Recording (their
-    // icons); without them it hides, or shows names. Problems only when a tray is configured.
-    let tray = config
-        .as_deref()
-        .and_then(|p| crate::config::load(Some(p), None).ok())
-        .is_some_and(|l| l.value.to_string().contains("\"tray"));
-    for (granted, what, pane) in [
-        (
-            noren_macos::tray::accessibility(false),
-            "Accessibility (tray: list and click menu-bar extras)",
-            "Privacy & Security → Accessibility",
-        ),
-        (
-            noren_macos::tray::screen_recording(false),
-            "Screen Recording (tray: icons; names without it)",
-            "Privacy & Security → Screen & System Audio Recording",
-        ),
-    ] {
-        if tray {
-            let hint = if granted {
-                String::new()
-            } else {
-                format!(": grant it in System Settings → {pane}")
-            };
-            check(granted, format!("{what}{hint}"));
-        } else {
-            println!(
-                "· {what}: {}",
-                if granted {
-                    "granted"
-                } else {
-                    "not granted (no tray configured)"
-                }
-            );
-        }
-    }
+    // NORE-110/114: each permission the config's modules use, and its state.
+    let missing_permissions = permission_report(config.as_deref());
 
-    {
-        use noren_macos::location;
-        let bundle = location::bundle_id();
+    // NORE-465/467: where logs go, and the last crash if there was one.
+    if let Some(dir) = crate::logging::log_dir() {
         println!(
-            "· Location (network: Wi-Fi name): services {}, {}",
-            if location::services_enabled() {
-                "on"
-            } else {
-                "off"
-            },
-            match (&bundle, location::status()) {
-                (None, _) => "only Noren.app can ask (scripts/bundle.sh)".to_string(),
-                (Some(_), Some(s)) => format!("{s:?} for this app"),
-                (Some(_), None) => "CoreLocation unavailable".to_string(),
-            }
+            "· logs: {}/noren.log (and Console.app, subsystem io.github.chauveaul.noren)",
+            dir.display()
         );
-        println!(
-            "· Bluetooth (bluetooth, upower peripherals): {}",
-            if noren_macos::bluetooth::permitted() {
-                "this app may ask (System Settings → Privacy & Security → Bluetooth)"
-            } else {
-                "only Noren.app can read it (scripts/bundle.sh); Magic peripherals' batteries still show"
-            }
-        );
+    }
+    match crate::logging::latest_crash() {
+        Some((path, when)) => {
+            let ago = when.elapsed().map(|d| d.as_secs() / 3600).unwrap_or(0);
+            println!("! last crash report: {} ({ago} h ago)", path.display());
+        }
+        None => println!("✓ no crash reports"),
     }
 
     if let Some(mtm) = noren_macos::MainThreadMarker::new() {
@@ -405,7 +437,11 @@ pub fn doctor(cli: &Cli) -> Result<i32> {
             );
         }
     }
-    Ok(if problems > 0 { 1 } else { 0 })
+    Ok(if problems + missing_permissions > 0 {
+        1
+    } else {
+        0
+    })
 }
 
 /// Asks a running bar for its version.

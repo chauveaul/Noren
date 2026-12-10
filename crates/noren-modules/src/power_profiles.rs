@@ -89,6 +89,7 @@ impl Module for PowerProfiles {
                         Some(_) => continue,
                     },
                 }
+                crate::schedule::pause_point().await;
                 let now = (
                     noren_macos::power::low_power_mode(),
                     noren_macos::power::thermal_state(),

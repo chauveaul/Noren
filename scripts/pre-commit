@@ -1,0 +1,14 @@
+#!/bin/sh
+# Git pre-commit hook (NORE-480): the fast CI gates, on what's being committed.
+# Install it once with:  ln -s ../../scripts/pre-commit .git/hooks/pre-commit
+# Skip it for one commit with `git commit --no-verify`.
+set -e
+cd "$(git rev-parse --show-toplevel)"
+if git diff --cached --name-only | grep -qE '\.rs$|Cargo\.(toml|lock)$'; then
+  cargo fmt --all -- --check || { echo "pre-commit: run cargo fmt --all" >&2; exit 1; }
+  cargo clippy --workspace --all-targets --all-features -q -- -D warnings
+fi
+if git diff --cached --name-only | grep -q '^scripts/waybar-inventory.py$'; then
+  git diff --cached --name-only | grep -q '^docs/parity.md$' ||
+    { echo "pre-commit: waybar-inventory.py changed; regenerate docs/parity.md" >&2; exit 1; }
+fi

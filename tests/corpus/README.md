@@ -1,7 +1,10 @@
 # waybar config corpus (NORE-25)
 
-31 real `config` + `style.css` pairs: waybar 0.16.0's own default, plus 30 public dotfiles repos
-covering sway, Hyprland, niri, river and themed bars (dracula, Windows-10, Catppuccin, Tokyo Night).
+54 real `config` + `style.css` pairs: waybar 0.16.0's own default, plus 53 public dotfiles repos
+covering sway, Hyprland, niri, river and themed bars (dracula, Windows-10, Catppuccin, Tokyo Night,
+pywal/matugen-generated themes). The 23 added in M5 (NORE-475) are the most-starred `waybar`
+topic repos with a `waybar/config` that's a real file (repos whose config is a symlink are left
+out). `scripts/corpus-report.py` writes the compatibility report, `docs/testing/corpus-report.md`.
 `manifest.tsv` pins every entry to a commit, so the corpus never changes under us.
 
 ```sh

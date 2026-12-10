@@ -62,6 +62,13 @@ pub enum Command {
     PrintSchema,
     /// Check the environment: config, style, socket, permissions, login shell, displays.
     Doctor,
+    /// The macOS permissions your config's modules need and their state; `open <name>` opens
+    /// System Settings at its pane (accessibility, screen-recording, system-audio, location,
+    /// bluetooth).
+    Permissions {
+        #[command(subcommand)]
+        action: Option<PermissionsAction>,
+    },
     /// Print shell completions.
     Completions {
         #[arg(value_enum)]
@@ -183,6 +190,18 @@ pub enum MsgRequest {
     },
     /// Print one JSON line per module update until interrupted.
     Subscribe,
+    /// Outline every box in the bars (`on`) or stop (`off`), for layout debugging.
+    Debug {
+        #[arg(value_parser = ["on", "off"])]
+        state: String,
+    },
+    /// Write a bar, drawn offscreen at its display's scale, to a PNG (no Screen Recording
+    /// needed).
+    Screenshot {
+        path: std::path::PathBuf,
+        #[arg(long)]
+        bar: Option<String>,
+    },
 }
 
 /// waybar's log levels, accepted verbatim so `-l warning` keeps working.
@@ -272,4 +291,15 @@ mod tests {
             }))
         ));
     }
+}
+
+#[derive(Debug, clap::Subcommand)]
+pub enum PermissionsAction {
+    /// Open System Settings at a permission's pane.
+    Open {
+        #[arg(value_parser = clap::builder::PossibleValuesParser::new(
+            noren_core::permissions::Permission::ALL.map(|p| p.name())
+        ))]
+        name: String,
+    },
 }

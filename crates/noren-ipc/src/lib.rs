@@ -69,6 +69,11 @@ pub enum Request {
     },
     /// Keep the connection open and receive one [`Event`] line per module update.
     Subscribe,
+    /// The debug overlay: outline every box (leaves magenta, boxes cyan).
+    Debug { layout: bool },
+    /// Write a bar, drawn offscreen, to a PNG at `path` (an absolute path the bar's process
+    /// can write).
+    Screenshot { path: String, bar: Option<String> },
 }
 
 impl Request {
@@ -117,6 +122,9 @@ pub struct ModuleState {
     pub tooltip: Option<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub classes: Vec<String>,
+    /// Updates in the last minute (how chatty the module is).
+    #[serde(default)]
+    pub updates_per_minute: u32,
 }
 
 /// A bar's state.

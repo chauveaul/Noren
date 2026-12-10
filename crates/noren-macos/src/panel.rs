@@ -304,6 +304,11 @@ pub struct BarWindow {
     backdrops: RefCell<Vec<Retained<NSVisualEffectView>>>,
     /// The frame last set, top-left global coordinates.
     frame: std::cell::Cell<Rect>,
+    /// VoiceOver elements (NORE-485), kept alive with the view, and what they were built from.
+    ax: RefCell<(
+        Vec<crate::a11y::AxItem>,
+        Vec<Retained<objc2_app_kit::NSAccessibilityElement>>,
+    )>,
 }
 
 impl BarWindow {
@@ -352,7 +357,24 @@ impl BarWindow {
             container,
             backdrops: RefCell::new(vec![]),
             frame: std::cell::Cell::new(frame),
+            ax: RefCell::new((vec![], vec![])),
         }
+    }
+
+    /// What VoiceOver finds in the bar; rebuilt only when `items` changed.
+    pub fn set_accessibility(
+        &self,
+        label: &str,
+        items: Vec<crate::a11y::AxItem>,
+        press: crate::a11y::PressHandler,
+    ) {
+        let mut ax = self.ax.borrow_mut();
+        if ax.0 == items && !ax.1.is_empty() {
+            return;
+        }
+        let mtm = MainThreadMarker::from(&*self.view);
+        ax.1 = crate::a11y::set_children(mtm, &self.view, label, &items, press);
+        ax.0 = items;
     }
 
     /// The root layer of the bar's content view; the renderer builds its tree under it.

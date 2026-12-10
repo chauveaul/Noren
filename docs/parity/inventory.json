@@ -12803,7 +12803,7 @@
   {
    "item": "`noren msg …`",
    "status": "➕",
-   "note": "socket IPC (docs/ipc.md): version, protocol, reload, toggle/show/hide, set-mode, signal N, update [module], set <module> <json>, action, list, state, inspect, subscribe"
+   "note": "socket IPC (docs/ipc.md): version, protocol, reload, toggle/show/hide, set-mode, signal N, update [module], set <module> <json>, action, list (with updates per minute), state, inspect, subscribe, debug on|off, screenshot <png>"
   },
   {
    "item": "`noren validate [path] [--strict]`",
@@ -12818,7 +12818,12 @@
   {
    "item": "`noren doctor`",
    "status": "➕",
-   "note": "what noren sees: files, socket, PATH for commands, login item, Accessibility and Screen Recording (tray), displays"
+   "note": "what noren sees: files, socket, PATH for commands, login item, each permission the config's modules need, logs and the last crash report, displays"
+  },
+  {
+   "item": "`noren permissions [open <name>]`",
+   "status": "➕",
+   "note": "the permissions the config's modules need and their state; `open` jumps to the System Settings pane"
   },
   {
    "item": "`noren completions <shell>`",
@@ -13249,6 +13254,31 @@
    "note": "follows the system appearance live, alongside style-dark.css / style-light.css"
   },
   {
+   "item": "CSS `@media (prefers-reduced-motion | prefers-contrast | prefers-reduced-transparency)`",
+   "status": "➕",
+   "note": "follow Accessibility → Display (Reduce motion, Increase contrast, Reduce transparency) live"
+  },
+  {
+   "item": "VoiceOver",
+   "status": "➕",
+   "note": "each module, workspace button and tray item is an accessibility element (text, tooltip, frame; buttons press like a click)"
+  },
+  {
+   "item": "`NOREN_LANG`, system languages",
+   "status": "➕",
+   "note": "noren's own messages (permissions, tray hints) in English or French"
+  },
+  {
+   "item": "config and plugin file checks",
+   "status": "➕",
+   "note": "files other users can write are refused or warned about (docs/security.md)"
+  },
+  {
+   "item": "CSS class `.no-permission`",
+   "status": "➕",
+   "note": "on a module missing a macOS permission (tray without Accessibility shows a warning that opens System Settings; network without Location, with `.essid-unavailable`)"
+  },
+  {
    "item": "CSS `@noren-display \"<glob>\" { … }`",
    "status": "➕",
    "note": "rules for one display, case-insensitive `*`/`?` match on its name (css-nodes.md)"
@@ -13257,7 +13287,7 @@
  "counts": {
   "✅": 813,
   "🔁": 356,
-  "➕": 46,
+  "➕": 52,
   "❌": 609
  }
 }

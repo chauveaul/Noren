@@ -44,8 +44,13 @@ noren msg signal 8    # replaces pkill -RTMIN+8 waybar (macOS has no real-time s
 
 ## Documentation
 
+- [Recipes](docs/recipes.md): ready-made scripts (weather, VPN, git, pomodoro, Focus, Time
+  Machine, makiwm…)
+- [Permissions](docs/permissions.md), [security](docs/security.md),
+  [performance](docs/performance.md), [IPC](docs/ipc.md)
 - [Architecture decision records](docs/adr/)
 - [waybar parity matrix](docs/parity.md)
+- [Tests](docs/testing/README.md) and the [waybar corpus report](docs/testing/corpus-report.md)
 - [Spike reports](docs/spikes/)
 - [Contributing](CONTRIBUTING.md)
 

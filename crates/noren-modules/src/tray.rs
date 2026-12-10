@@ -376,6 +376,8 @@ fn chooser_menu(all: &[Item]) -> Vec<noren_macos::menu::Item> {
 }
 
 const CHOOSER_KEY: &str = "noren:tray-chooser";
+/// The warning shown without Accessibility; a click opens its System Settings pane.
+const PERMISSION_KEY: &str = "noren:tray-permission";
 
 /// What the worker sends the module.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -389,6 +391,22 @@ struct Shown {
 }
 
 fn render(o: &Options, s: &Shown) -> Content {
+    // NORE-112: without Accessibility, a warning that says how to fix it rather than nothing.
+    if s.no_access {
+        let hint = noren_core::permissions::Permission::Accessibility.hint();
+        return Content {
+            visible: true,
+            classes: vec!["no-permission".into()],
+            children: vec![Widget::label("⚠︎", false)
+                .class("no-permission")
+                .key(PERMISSION_KEY)
+                .tooltip(
+                    noren_core::i18n::tr("tray-no-permission", &[("hint", &hint)]),
+                    false,
+                )],
+            ..Default::default()
+        };
+    }
     let children = s
         .items
         .iter()
@@ -425,7 +443,7 @@ fn render(o: &Options, s: &Shown) -> Content {
         let chooser = Widget::image("sf:ellipsis", o.icon_size)
             .class("tray-chooser")
             .key(CHOOSER_KEY)
-            .tooltip("Choose which menu-bar items show here", false);
+            .tooltip(noren_core::i18n::tr("tray-chooser", &[]), false);
         if o.reverse != o.chooser_first {
             children.insert(0, chooser);
         } else {
@@ -654,6 +672,15 @@ impl Module for Tray {
                     let _ = std::fs::remove_dir_all(icon_dir());
                     let mut last = None;
                     loop {
+                        // Locked, asleep or switched away: no captures (they'd light the
+                        // capture dot for nothing).
+                        while crate::schedule::paused() {
+                            match ctrl_rx.recv_timeout(Duration::from_secs(1)) {
+                                Ok(false)
+                                | Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => return,
+                                _ => {}
+                            }
+                        }
                         let shown = w.tick();
                         if last.as_ref() != Some(&shown) {
                             if tx.send(shown.clone()).is_err() {
@@ -708,7 +735,11 @@ impl Module for Tray {
                                 "on-click-right" => true,
                                 _ => continue,
                             };
-                            if key == CHOOSER_KEY {
+                            if key == PERMISSION_KEY {
+                                let _ = noren_macos::permissions::open_settings(
+                                    noren_core::permissions::Permission::Accessibility,
+                                );
+                            } else if key == CHOOSER_KEY {
                                 let all = shown.all.clone();
                                 let tx = pick_tx.clone();
                                 noren_macos::menu::pick_on_main(chooser_menu(&all), move |id| {
@@ -741,6 +772,30 @@ fn press(key: String, menu: bool) {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn without_accessibility_says_how_to_fix_it() {
+        let o = Options::from_config(&serde_json::json!({}));
+        let c = render(
+            &o,
+            &Shown {
+                no_access: true,
+                ..Default::default()
+            },
+        );
+        assert!(c.visible);
+        assert_eq!(c.classes, ["no-permission"]);
+        assert_eq!(c.children[0].key.as_deref(), Some(PERMISSION_KEY));
+        let tip = c.children[0]
+            .tooltip
+            .as_ref()
+            .map(|t| t.text.clone())
+            .unwrap_or_default();
+        assert!(
+            tip.contains("noren permissions open accessibility"),
+            "{tip}"
+        );
+    }
+
     use super::*;
     use serde_json::json;
 

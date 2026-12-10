@@ -2,4 +2,13 @@
   "position": "top", "height": 44,
   "modules-left": ["custom/shadows", "custom/sides", "custom/corners", "custom/repeat"],
   "modules-right": ["custom/outline", "custom/double", "custom/groove", "custom/inout", "custom/0O0"],
+  "custom/shadows": {"format": "shadows"},
+  "custom/sides": {"format": "sides"},
+  "custom/corners": {"format": "corners"},
+  "custom/repeat": {"format": "repeat"},
+  "custom/outline": {"format": "outline"},
+  "custom/double": {"format": "double"},
+  "custom/groove": {"format": "groove"},
+  "custom/inout": {"format": "inset"},
+  "custom/0O0": {"format": "0O0 100"}
 }

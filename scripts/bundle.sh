@@ -37,16 +37,25 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>NSLocationAlwaysAndWhenInUseUsageDescription</key><string>${USAGE_LOCATION}</string>
   <key>NSAudioCaptureUsageDescription</key><string>noren's cava module draws a spectrum of the audio your Mac is playing. Nothing is recorded or saved.</string>
   <key>NSBluetoothAlwaysUsageDescription</key><string>noren shows Bluetooth status and connected devices' batteries in the bar (the bluetooth and upower modules).</string>
+  <key>NSAppleEventsUsageDescription</key><string>Your bar's scripts (custom modules, on-click commands) can ask other apps for information, such as the song Music is playing.</string>
 </dict></plist>
 PLIST
 
 IDENTITY="Noren Local Signing"
+# NOREN_HARDENED=1: the hardened runtime with packaging/noren.entitlements, as a notarized
+# release needs (NORE-484). Off by default for local builds.
+HARDENED=""
+if [ "${NOREN_HARDENED:-}" = 1 ]; then
+  HARDENED="--options runtime --entitlements packaging/noren.entitlements"
+fi
 if security find-certificate -c "$IDENTITY" >/dev/null 2>&1; then
   # Its designated requirement (bundle id + this certificate) stays the same across builds.
-  codesign --force --sign "$IDENTITY" "$APP"
+  # shellcheck disable=SC2086
+  codesign --force $HARDENED --sign "$IDENTITY" "$APP"
   SIGNED="signed with $IDENTITY"
 else
-  codesign --force --sign - "$APP"
+  # shellcheck disable=SC2086
+  codesign --force $HARDENED --sign - "$APP"
   SIGNED="ad-hoc signed; scripts/signing-cert.sh keeps permissions across rebuilds"
 fi
 echo "built $APP ($VERSION, $SIGNED)"

@@ -60,10 +60,11 @@ fn print_response(r: Response) {
             for m in ms {
                 let shown = if m.visible { "" } else { " (hidden)" };
                 println!(
-                    "{:<28} {:?}{shown}  [{}]",
+                    "{:<28} {:?}{shown}  [{}]  {}/min",
                     m.name,
                     m.text,
-                    m.bars.join(", ")
+                    m.bars.join(", "),
+                    m.updates_per_minute
                 );
             }
         }
@@ -83,7 +84,17 @@ fn to_request(r: MsgRequest) -> Result<Request> {
         MsgRequest::Hide { bar } => Request::Hide { bar },
         MsgRequest::SetMode { mode, bar } => Request::SetMode { bar, mode },
         MsgRequest::Signal { number } => Request::Signal { number },
+        MsgRequest::Debug { state } => Request::Debug {
+            layout: state == "on",
+        },
         MsgRequest::Update { module } => Request::Update { module },
+        MsgRequest::Screenshot { path, bar } => Request::Screenshot {
+            path: std::path::absolute(&path)
+                .unwrap_or(path)
+                .to_string_lossy()
+                .into_owned(),
+            bar,
+        },
         MsgRequest::Set { module, value } => Request::Set {
             module,
             value: set_value(&value)?,

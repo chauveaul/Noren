@@ -23,9 +23,22 @@ use tokio::sync::mpsc;
 pub struct MainSink {
     pending: Mutex<HashMap<InstanceId, Content>>,
     scheduled: AtomicBool,
+    /// When each instance published, over the last minute (NORE-468).
+    history: Mutex<HashMap<InstanceId, std::collections::VecDeque<std::time::Instant>>>,
 }
 
 impl MainSink {
+    /// Updates `id` published in the last minute.
+    pub fn updates_per_minute(&self, id: InstanceId) -> u32 {
+        let mut h = self.history.lock().unwrap_or_else(|e| e.into_inner());
+        let Some(q) = h.get_mut(&id) else { return 0 };
+        let cutoff = std::time::Instant::now() - std::time::Duration::from_secs(60);
+        while q.front().is_some_and(|t| *t < cutoff) {
+            q.pop_front();
+        }
+        q.len() as u32
+    }
+
     /// Takes everything published since the last call.
     pub fn take(&self) -> HashMap<InstanceId, Content> {
         self.scheduled.store(false, Ordering::SeqCst);
@@ -35,6 +48,15 @@ impl MainSink {
 
 impl Sink for MainSink {
     fn publish(&self, id: InstanceId, content: Content) {
+        {
+            let mut h = self.history.lock().unwrap_or_else(|e| e.into_inner());
+            let q = h.entry(id).or_default();
+            q.push_back(std::time::Instant::now());
+            // Bounded: a runaway module can't grow this past one minute at 100 Hz.
+            while q.len() > 6000 {
+                q.pop_front();
+            }
+        }
         self.pending
             .lock()
             .unwrap_or_else(|e| e.into_inner())

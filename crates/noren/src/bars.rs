@@ -125,6 +125,9 @@ pub struct App {
     host: Host,
     _observer: Option<Observer>,
     screens_generation: u64,
+    /// Why nobody sees the bar right now (lock, display sleep, user switch); work pauses while
+    /// any holds (NORE-99).
+    away: std::collections::HashSet<noren_macos::events::AwayReason>,
     /// Files whose changes trigger a reload, with their last-seen mtimes.
     pub watched: Vec<(PathBuf, Option<SystemTime>)>,
     /// The last config or style error, shown in an error strip until fixed (NORE-211).
@@ -208,6 +211,8 @@ impl App {
         tracing::info!(config = ?config_path, style = ?style_path, "resolved files");
         let sheet = config::load_style(style_path.as_deref());
         let mut styler = Styler::new(sheet, noren_macos::theme::scheme(mtm));
+        styler.prefs = noren_macos::input::display_prefs(mtm);
+        noren_modules::schedule::set_low_power(noren_macos::power::low_power_mode());
         styler.theme = noren_macos::theme::theme_colors(mtm);
         let mut app = App {
             mtm,
@@ -223,6 +228,7 @@ impl App {
             host,
             _observer: None,
             screens_generation: 0,
+            away: Default::default(),
             watched: vec![],
             error,
             told_reload: false,
@@ -235,8 +241,16 @@ impl App {
     /// Asks for Location once when a `network` module is configured: macOS only hands the
     /// Wi-Fi name to apps allowed to use it (NORE-301). Only possible from `Noren.app`.
     pub fn request_location(&self, mtm: MainThreadMarker) {
-        if !self.config.to_string().contains("\"network") {
+        use noren_core::permissions::{used, Permission};
+        let Some((_, users)) = used(&self.config)
+            .into_iter()
+            .find(|(p, _)| *p == Permission::Location)
+        else {
             return;
+        };
+        // NORE-111: asked only when a module needs it, and the log says why.
+        for (name, need) in &users {
+            tracing::info!("{name}: asking for Location: {}", need.reason());
         }
         use noren_macos::location;
         match location::request(mtm) {
@@ -598,6 +612,7 @@ impl App {
             self.bars.iter().any(|b| b.vis.hide_in_fullscreen),
             Ordering::Relaxed,
         );
+        wake(&VISIBILITY_THREAD);
     }
 
     /// `fullscreen: "hide"`: hides each bar whose display a window fills (`windows`: other
@@ -653,6 +668,17 @@ impl App {
         let held = noren_macos::input::command_held(mtm);
         let primary_h = noren_macos::display::primary_height(mtm);
         let pointer = noren_macos::input::pointer(mtm, primary_h);
+        // NORE-452: poll fast only when it matters (⌘-hide mode, or the pointer near a bar).
+        const NEAR: f64 = 150.0;
+        let fast = self.bars.iter().any(|b| {
+            let f = b.window.frame();
+            b.vis.mode == Mode::Hide
+                || (pointer.0 > f.x - NEAR
+                    && pointer.0 < f.x + f.w + NEAR
+                    && pointer.1 > f.y - NEAR
+                    && pointer.1 < f.y + f.h + NEAR)
+        });
+        POLL_FAST.store(fast, Ordering::Relaxed);
         for i in 0..self.bars.len() {
             let b = &mut self.bars[i];
             let f = b.window.frame();
@@ -823,6 +849,7 @@ impl App {
                         text: c.map(|c| c.text.clone()).unwrap_or_default(),
                         tooltip: c.and_then(|c| c.tooltip.as_ref()).map(|t| t.text.clone()),
                         classes: c.map(|c| c.classes.clone()).unwrap_or_default(),
+                        updates_per_minute: self.host.sink.updates_per_minute(b.id),
                     },
                 ));
             }
@@ -953,6 +980,32 @@ impl App {
                     .collect(),
                 modules: self.module_states().into_iter().map(|(_, m)| m).collect(),
             })),
+            Request::Screenshot { path, bar } => {
+                let Some(b) = self
+                    .bars
+                    .iter()
+                    .find(|b| bar.as_deref().is_none_or(|id| b.id == id))
+                else {
+                    return Reply::Err(format!("no bar {}", bar.unwrap_or_default()));
+                };
+                match b.renderer.snapshot() {
+                    Some((w, h, mut px)) => {
+                        if noren_macos::tray::write_png(Path::new(&path), &mut px, w, h) {
+                            ok
+                        } else {
+                            Reply::Err(format!("couldn't write {path}"))
+                        }
+                    }
+                    None => Reply::Err("the bar has no size yet".into()),
+                }
+            }
+            Request::Debug { layout } => {
+                for b in &mut self.bars {
+                    b.renderer.set_debug_layout(layout);
+                }
+                self.relayout_all();
+                Reply::Ok(Response::Handled)
+            }
             Request::Inspect { bar } => {
                 let Some(b) = self
                     .bars
@@ -1082,6 +1135,22 @@ impl App {
 
     /// Restyle, measure, place and draw bar `i`.
     fn relayout(&mut self, i: usize) {
+        // NORE-446: a whole relayout (restyle, layout, render) should stay far under a frame.
+        let started = std::time::Instant::now();
+        self.relayout_inner(i);
+        let took = started.elapsed();
+        if took > std::time::Duration::from_millis(8) {
+            tracing::warn!(
+                bar = i,
+                ?took,
+                "slow relayout (budget 8 ms, docs/performance.md)"
+            );
+        } else {
+            tracing::trace!(bar = i, ?took, "relayout");
+        }
+    }
+
+    fn relayout_inner(&mut self, i: usize) {
         let mtm = self.mtm;
         let autohides = noren_macos::display::menubar_autohides();
         let primary_h = noren_macos::display::primary_height(mtm);
@@ -1228,7 +1297,127 @@ impl App {
             &bar.labels,
             &mut self.text,
         );
+        self.update_accessibility(i);
         self.update_poll();
+    }
+
+    /// VoiceOver's view of bar `i` (NORE-485): every shown module, and each child widget of
+    /// box modules (workspace buttons, tray items), with its text, tooltip and frame. A press
+    /// clicks the element's center through the normal pointer path.
+    fn update_accessibility(&mut self, i: usize) {
+        let bar = &self.bars[i];
+        let tree = &bar.model.tree;
+        let plain = |text: &str, markup: bool| {
+            let t = if markup {
+                noren_format::markup::parse(text)
+                    .map(|r| noren_format::markup::plain_text(&r))
+                    .unwrap_or_else(|_| text.to_string())
+            } else {
+                text.to_string()
+            };
+            t.trim().to_string()
+        };
+        // A node's own label, or the first one under it.
+        let label_under = |n: NodeId| {
+            let mut stack = vec![n];
+            while let Some(n) = stack.pop() {
+                if let Some(l) = bar.labels.get(&n) {
+                    let t = plain(&l.text, l.markup);
+                    if !t.is_empty() {
+                        return Some(t);
+                    }
+                }
+                stack.extend(tree.children(n).iter().rev());
+            }
+            None
+        };
+        let mut items = vec![];
+        for b in &bar.bindings {
+            let m = &bar.model.modules[b.slot];
+            if !bar.model.props[m.wrapper].visible {
+                continue;
+            }
+            let Some(r) = bar.layout.rect(m.node) else {
+                continue;
+            };
+            let tooltip = b
+                .tooltip
+                .as_ref()
+                .map(|t| plain(&t.text, t.markup))
+                .filter(|t| !t.is_empty());
+            if noren_core::bar::is_box_module(&m.kind) {
+                for (n, w) in &bar.widgets {
+                    let inside =
+                        std::iter::successors(Some(*n), |c| tree.parent(*c)).any(|a| a == m.node);
+                    let Some(wr) = bar.layout.rect(*n).filter(|_| inside) else {
+                        continue;
+                    };
+                    let tip = w
+                        .tooltip
+                        .as_ref()
+                        .map(|t| plain(&t.text, t.markup))
+                        .filter(|t| !t.is_empty());
+                    let Some(label) = label_under(*n).or(tip.clone()) else {
+                        continue;
+                    };
+                    items.push(noren_macos::a11y::AxItem {
+                        label,
+                        help: tip,
+                        rect: (wr.x, wr.y, wr.w, wr.h),
+                        button: w.key.is_some(),
+                    });
+                }
+                continue;
+            }
+            let Some(label) = label_under(m.node).or(tooltip.clone()) else {
+                continue;
+            };
+            let cfg = bar.config.get(&m.name);
+            let button = noren_core::bar::clicks_are_actions(&m.kind)
+                || cfg
+                    .and_then(Value::as_object)
+                    .is_some_and(|c| c.keys().any(|k| k.starts_with("on-click")));
+            items.push(noren_macos::a11y::AxItem {
+                label,
+                help: tooltip,
+                rect: (r.x, r.y, r.w, r.h),
+                button,
+            });
+        }
+        // Reading order: left to right (top to bottom on vertical bars).
+        items.sort_by(|a, b| (a.rect.0 + a.rect.1).total_cmp(&(b.rect.0 + b.rect.1)));
+        let centers: Vec<(f64, f64)> = items
+            .iter()
+            .map(|it| (it.rect.0 + it.rect.2 / 2.0, it.rect.1 + it.rect.3 / 2.0))
+            .collect();
+        let press: noren_macos::a11y::PressHandler = std::rc::Rc::new(move |k: usize| {
+            let Some(&(x, y)) = centers.get(k) else {
+                return;
+            };
+            with_app(|app| {
+                let (button, clicks) = (0, 1);
+                app.pointer(
+                    i,
+                    PointerEvent::Down {
+                        x,
+                        y,
+                        button,
+                        clicks,
+                    },
+                );
+                app.pointer(
+                    i,
+                    PointerEvent::Up {
+                        x,
+                        y,
+                        button,
+                        clicks,
+                    },
+                );
+            });
+        });
+        let label = noren_core::i18n::tr("bar-accessibility-label", &[("id", &bar.id)]);
+        bar.window.set_accessibility(&label, items, press);
     }
 
     /// The cursor for what's under the pointer: the innermost CSS `cursor`, else the module's
@@ -1832,6 +2021,33 @@ impl App {
                 }
                 self.relayout_all();
             }
+            SystemEvent::Away(reason, away) => {
+                if away {
+                    self.away.insert(reason);
+                } else {
+                    self.away.remove(&reason);
+                }
+                let paused = !self.away.is_empty();
+                if paused != noren_modules::schedule::paused() {
+                    tracing::info!(?reason, paused, "pausing work while nobody sees the bar");
+                    noren_modules::schedule::set_paused(paused);
+                    wake_pollers();
+                }
+            }
+            SystemEvent::PowerState => {
+                let on = noren_macos::power::low_power_mode();
+                tracing::info!(low_power = on, "power state changed");
+                noren_modules::schedule::set_low_power(on);
+            }
+            SystemEvent::Accessibility => {
+                // `@media (prefers-reduced-motion)` and friends may now match differently.
+                tracing::debug!("accessibility display options changed");
+                self.styler.prefs = noren_macos::input::display_prefs(self.mtm);
+                for b in &mut self.bars {
+                    b.model.tree.mark_all_dirty();
+                }
+                self.relayout_all();
+            }
             SystemEvent::MenubarHiding => self.relayout_all(),
             SystemEvent::Clock => {
                 // Woke up, or the time zone or clock changed: modules re-read now (clock
@@ -2090,6 +2306,7 @@ fn restyle_animated(styler: &Styler, bar: &mut Bar, reduce_motion: bool) {
     );
     if bar.animating {
         ANIMATING.store(true, Ordering::Relaxed);
+        wake(&ANIMATE_THREAD);
     }
 }
 
@@ -2098,11 +2315,31 @@ static ANIMATING: AtomicBool = AtomicBool::new(false);
 /// A tick is queued on the main thread.
 static TICK_QUEUED: AtomicBool = AtomicBool::new(false);
 
-/// Relayouts animating bars about 30 times a second.
+/// The animation and visibility threads, so flag setters can wake them (NORE-452).
+static ANIMATE_THREAD: std::sync::OnceLock<std::thread::Thread> = std::sync::OnceLock::new();
+static VISIBILITY_THREAD: std::sync::OnceLock<std::thread::Thread> = std::sync::OnceLock::new();
+
+fn wake(t: &std::sync::OnceLock<std::thread::Thread>) {
+    if let Some(t) = t.get() {
+        t.unpark();
+    }
+}
+
+/// Wakes the background pollers after a pause ends.
+pub fn wake_pollers() {
+    wake(&VISIBILITY_THREAD);
+}
+
+/// Relayouts animating bars about 30 times a second, and sleeps (parked, no wakeups) while
+/// nothing animates.
 pub fn spawn_animation_ticker() {
-    std::thread::Builder::new()
+    let t = std::thread::Builder::new()
         .name("noren-animate".into())
         .spawn(|| loop {
+            if !ANIMATING.load(Ordering::Relaxed) {
+                std::thread::park();
+                continue;
+            }
             std::thread::sleep(std::time::Duration::from_millis(33));
             if ANIMATING.load(Ordering::Relaxed) && !TICK_QUEUED.swap(true, Ordering::AcqRel) {
                 noren_macos::on_main(|_| {
@@ -2119,28 +2356,47 @@ pub fn spawn_animation_ticker() {
             }
         })
         .expect("spawn animation thread");
+    let _ = ANIMATE_THREAD.set(t.thread().clone());
 }
 
 /// Whether the visibility poller should run.
 static POLL: AtomicBool = AtomicBool::new(false);
 /// Some bar hides over fullscreen apps (`fullscreen: "hide"`).
 static FULLSCREEN_POLL: AtomicBool = AtomicBool::new(false);
+/// The pointer is near a bar, or a bar is in ⌘-hide mode: poll ten times a second.
+static POLL_FAST: AtomicBool = AtomicBool::new(true);
 
-/// Polls ⌘ and the pointer ten times a second while some bar needs them.
+/// Polls ⌘ and the pointer while some bar needs them: ten times a second near a bar (or in
+/// hide mode), twice a second elsewhere, not at all (parked) when nothing needs it, the bar
+/// isn't seen (NORE-99) or nothing is configured. Fullscreen windows: twice a second.
 pub fn spawn_visibility_poller() {
-    std::thread::Builder::new()
+    let t = std::thread::Builder::new()
         .name("noren-visibility".into())
         .spawn(|| {
-            for tick in 0u64.. {
-                std::thread::sleep(std::time::Duration::from_millis(100));
-                if POLL.load(Ordering::Relaxed) {
+            let mut last_fullscreen = std::time::Instant::now();
+            loop {
+                let poll = POLL.load(Ordering::Relaxed);
+                let fullscreen = FULLSCREEN_POLL.load(Ordering::Relaxed);
+                if noren_modules::schedule::paused() || (!poll && !fullscreen) {
+                    // Woken by update_poll / wake_pollers; the timeout is a safety net.
+                    std::thread::park_timeout(std::time::Duration::from_secs(5));
+                    continue;
+                }
+                let fast = poll && POLL_FAST.load(Ordering::Relaxed);
+                std::thread::sleep(std::time::Duration::from_millis(if fast {
+                    100
+                } else {
+                    500
+                }));
+                if poll {
                     noren_macos::on_main(|_| {
                         with_app(|app| app.poll_visibility());
                     });
                 }
-                // Fullscreen apps, twice a second: the window list is read here, off the
-                // main thread.
-                if tick % 5 == 0 && FULLSCREEN_POLL.load(Ordering::Relaxed) {
+                // The window list is read here, off the main thread.
+                if fullscreen && last_fullscreen.elapsed() >= std::time::Duration::from_millis(500)
+                {
+                    last_fullscreen = std::time::Instant::now();
                     let windows = noren_macos::windows::app_windows();
                     noren_macos::on_main(move |_| {
                         with_app(|app| app.update_fullscreen(&windows));
@@ -2149,6 +2405,7 @@ pub fn spawn_visibility_poller() {
             }
         })
         .expect("spawn visibility thread");
+    let _ = VISIBILITY_THREAD.set(t.thread().clone());
 }
 
 /// An indented dump of a bar's style tree: `label#clock.module:hover  12×20 @ (1200, 6)`.

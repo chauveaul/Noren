@@ -214,6 +214,7 @@ impl Module for Privacy {
                         Some(_) => continue,
                     },
                 }
+                crate::schedule::pause_point().await;
                 let u = tokio::task::spawn_blocking(usage).await.unwrap_or_default();
                 if last.as_ref() != Some(&u) {
                     ctx.publish(render(&self.0, &u));

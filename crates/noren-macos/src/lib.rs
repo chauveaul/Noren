@@ -4,6 +4,7 @@
 //! produces ([`noren_core::geometry::Display`], theme colors) is plain Rust so the
 //! platform-free crates can use it.
 
+pub mod a11y;
 pub mod app;
 pub mod apps;
 pub mod audio;
@@ -20,7 +21,9 @@ pub mod location;
 pub mod menu;
 pub mod net;
 pub mod nowplaying;
+pub mod oslog;
 pub mod panel;
+pub mod permissions;
 pub mod power;
 pub mod sensors;
 pub mod spaces;

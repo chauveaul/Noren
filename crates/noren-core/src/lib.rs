@@ -6,9 +6,11 @@
 
 pub mod bar;
 pub mod geometry;
+pub mod i18n;
 pub mod layout;
 pub mod module;
 pub mod output;
+pub mod permissions;
 pub mod visibility;
 
 pub use module::{ModuleGroup, ModuleInfo, ModuleRef};

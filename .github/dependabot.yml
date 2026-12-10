@@ -1,0 +1,25 @@
+# NORE-480: weekly dependency updates, grouped so they arrive as one PR per ecosystem.
+version: 2
+updates:
+  - package-ecosystem: cargo
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      cargo:
+        patterns: ["*"]
+    ignore:
+      # The objc2 family moves in step with makiwm (CLAUDE.md): bump both together by hand.
+      - dependency-name: "objc2*"
+      - dependency-name: "block2"
+  - package-ecosystem: cargo
+    directory: /fuzz
+    schedule:
+      interval: monthly
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]

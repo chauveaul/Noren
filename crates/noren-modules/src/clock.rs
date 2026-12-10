@@ -791,6 +791,73 @@ mod tests {
         assert!(render(&plain, &State::default(), ts).tooltip.is_none());
     }
 
+    // NORE-461: 12-hour time, localized names, right-to-left scripts, first weekdays.
+    #[test]
+    fn twelve_hour_and_locales() {
+        let ts: Timestamp = "2026-12-10T13:05:00Z".parse().unwrap();
+        let show = |c: Value| render(&Config::from(&c), &State::default(), ts).text;
+        assert_eq!(
+            show(
+                json!({"format": "{:%I:%M %p}", "timezone": "Europe/Paris", "locale": "en_US.UTF-8"})
+            ),
+            "02:05 PM"
+        );
+        assert_eq!(
+            show(
+                json!({"format": "{:L%A %e %B}", "timezone": "Europe/Paris", "locale": "de_DE.UTF-8"})
+            ),
+            "Donnerstag 10 Dezember"
+        );
+        // Arabic and Hebrew render their own scripts (CoreText lays them out right to left).
+        let ar =
+            show(json!({"format": "{:L%A}", "timezone": "Europe/Paris", "locale": "ar_EG.UTF-8"}));
+        assert!(
+            ar.chars().any(|c| ('\u{0600}'..='\u{06FF}').contains(&c)),
+            "{ar}"
+        );
+        let he = show(
+            json!({"format": "{:L%B}", "timezone": "Asia/Jerusalem", "locale": "he_IL.UTF-8"}),
+        );
+        assert!(
+            he.chars().any(|c| ('\u{0590}'..='\u{05FF}').contains(&c)),
+            "{he}"
+        );
+    }
+
+    #[test]
+    fn first_weekday_by_region() {
+        assert_eq!(default_first_day(false, Some("en_US.UTF-8")), Weekday::Sun);
+        assert_eq!(default_first_day(false, Some("de_DE.UTF-8")), Weekday::Mon);
+        assert_eq!(default_first_day(false, Some("ar_EG.UTF-8")), Weekday::Sat);
+        assert_eq!(default_first_day(false, Some("he_IL")), Weekday::Sun);
+        assert_eq!(
+            default_first_day(false, None),
+            Weekday::Sun,
+            "C locale, as waybar"
+        );
+        assert_eq!(
+            default_first_day(true, Some("en_US")),
+            Weekday::Mon,
+            "iso weeks"
+        );
+        // An Arabic calendar: Saturday first, aligned columns.
+        let (d, m) = at("2026-12-10");
+        let cfg = CalendarConfig::from_config(&json!({}), Some("ar_EG.UTF-8"));
+        let got = calendar(&cfg, d, d, &m, locale_from_posix("ar_EG.UTF-8"));
+        let rows: Vec<&str> = got
+            .lines()
+            .skip(2)
+            .filter(|l| !l.trim().is_empty())
+            .collect();
+        assert!(rows.len() >= 5, "{got}");
+        let width = |l: &str| columns(l);
+        assert!(
+            rows.windows(2)
+                .all(|w| width(w[0]) == width(w[1]) || w[1] == *rows.last().unwrap()),
+            "{got}"
+        );
+    }
+
     #[test]
     fn localized_names() {
         let (d, m) = at("2026-12-10");

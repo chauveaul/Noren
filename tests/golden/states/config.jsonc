@@ -1,0 +1,16 @@
+// Golden image (NORE-472): layout, spacing, groups and state classes from module output.
+{
+  "position": "bottom", "height": 34, "width": 800, "layer": "bottom", "spacing": 6,
+  "modules-left": ["custom/ws1", "custom/ws2", "custom/title"],
+  "modules-center": ["group/stats"],
+  "modules-right": ["custom/battery", "custom/hidden", "custom/clock"],
+  "group/stats": {"orientation": "horizontal", "modules": ["custom/cpu", "custom/mem"]},
+  "custom/ws1": {"format": "1"},
+  "custom/ws2": {"exec": "echo '{\"text\": \"2\", \"class\": \"active\"}'", "return-type": "json", "interval": "once"},
+  "custom/title": {"format": "noren — golden", "max-length": 12},
+  "custom/cpu": {"exec": "echo '{\"text\": \"cpu 93%\", \"class\": \"critical\"}'", "return-type": "json", "interval": "once"},
+  "custom/mem": {"format": "mem 41%"},
+  "custom/battery": {"exec": "echo '{\"text\": \"bat 12%\", \"class\": [\"discharging\", \"warning\"]}'", "return-type": "json", "interval": "once"},
+  "custom/hidden": {"exec": "true", "interval": "once"},
+  "custom/clock": {"format": "12:34"}
+}

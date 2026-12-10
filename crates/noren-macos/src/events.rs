@@ -25,6 +25,24 @@ pub enum SystemEvent {
     Appearance,
     /// Woke from sleep, or the system time zone or clock changed.
     Clock,
+    /// Reduce Motion, Increase Contrast or Reduce Transparency changed.
+    Accessibility,
+    /// Low Power Mode turned on or off.
+    PowerState,
+    /// Nothing is visible to the user for a reason (NORE-99): `true` when it starts, `false`
+    /// when it ends.
+    Away(AwayReason, bool),
+}
+
+/// Why the bar isn't seen.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum AwayReason {
+    /// The screen is locked.
+    Locked,
+    /// The displays sleep (or the system does).
+    DisplaysAsleep,
+    /// Another user's session is active (fast user switching).
+    SwitchedOut,
 }
 
 type Token = (
@@ -95,6 +113,57 @@ impl Observer {
             &workspace,
             &NSString::from_str("NSWorkspaceDidWakeNotification"),
             SystemEvent::Clock,
+        );
+        add(
+            &workspace,
+            &NSString::from_str("NSWorkspaceAccessibilityDisplayOptionsDidChangeNotification"),
+            SystemEvent::Accessibility,
+        );
+        add(
+            &local,
+            &NSString::from_str("NSProcessInfoPowerStateDidChangeNotification"),
+            SystemEvent::PowerState,
+        );
+        use AwayReason::*;
+        for (name, ev) in [
+            (
+                "NSWorkspaceScreensDidSleepNotification",
+                SystemEvent::Away(DisplaysAsleep, true),
+            ),
+            (
+                "NSWorkspaceScreensDidWakeNotification",
+                SystemEvent::Away(DisplaysAsleep, false),
+            ),
+            (
+                "NSWorkspaceWillSleepNotification",
+                SystemEvent::Away(DisplaysAsleep, true),
+            ),
+            // Waking the system also ends a display sleep, even if no screens-wake follows.
+            (
+                "NSWorkspaceDidWakeNotification",
+                SystemEvent::Away(DisplaysAsleep, false),
+            ),
+            (
+                "NSWorkspaceSessionDidResignActiveNotification",
+                SystemEvent::Away(SwitchedOut, true),
+            ),
+            (
+                "NSWorkspaceSessionDidBecomeActiveNotification",
+                SystemEvent::Away(SwitchedOut, false),
+            ),
+        ] {
+            add(&workspace, &NSString::from_str(name), ev);
+        }
+        // Not documented, but what loginwindow posts (and what every lock-aware app watches).
+        add(
+            &distributed,
+            &NSString::from_str("com.apple.screenIsLocked"),
+            SystemEvent::Away(Locked, true),
+        );
+        add(
+            &distributed,
+            &NSString::from_str("com.apple.screenIsUnlocked"),
+            SystemEvent::Away(Locked, false),
         );
         Observer { tokens }
     }

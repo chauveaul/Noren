@@ -1,0 +1,41 @@
+name: Fuzz
+
+# NORE-474: every night, five minutes per target with cargo-fuzz (nightly). Crashes are
+# uploaded; minimize one with `cargo +nightly fuzz tmin <target> <file>`.
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  fuzz:
+    name: fuzz ${{ matrix.target }}
+    runs-on: macos-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [css_parse, markup_parse, format_parse, config_parse]
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install nightly --profile minimal
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-fuzz
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: fuzz
+          shared-key: fuzz-${{ matrix.target }}
+      - name: Fuzz
+        run: |
+          DICT=""
+          if [ "${{ matrix.target }}" = css_parse ]; then DICT="-dict=fuzz/css.dict"; fi
+          cargo +nightly fuzz run ${{ matrix.target }} -- -max_total_time=300 $DICT
+      - name: Upload crashes
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fuzz-${{ matrix.target }}-artifacts
+          path: fuzz/artifacts/

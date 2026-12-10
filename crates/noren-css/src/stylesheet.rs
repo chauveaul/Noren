@@ -25,16 +25,57 @@ pub enum ColorScheme {
     Dark,
 }
 
+/// macOS accessibility display settings, for `@media (prefers-reduced-motion)`,
+/// `(prefers-contrast)` and `(prefers-reduced-transparency)`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Prefs {
+    pub reduced_motion: bool,
+    pub more_contrast: bool,
+    pub reduced_transparency: bool,
+}
+
+/// One accessibility media feature.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Pref {
+    ReducedMotion,
+    MoreContrast,
+    ReducedTransparency,
+}
+
+impl Prefs {
+    pub fn get(&self, p: Pref) -> bool {
+        match p {
+            Pref::ReducedMotion => self.reduced_motion,
+            Pref::MoreContrast => self.more_contrast,
+            Pref::ReducedTransparency => self.reduced_transparency,
+        }
+    }
+}
+
+/// A parsed `@media` query: what it needs.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Media {
+    pub scheme: Option<ColorScheme>,
+    /// Each feature with the value it needs (`reduce` → true, `no-preference` → false).
+    pub prefs: Vec<(Pref, bool)>,
+}
+
 /// When a rule applies, from enclosing `@media` / `@noren-display` blocks.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Condition {
     pub scheme: Option<ColorScheme>,
+    pub prefs: Vec<(Pref, bool)>,
     pub display: Option<String>,
 }
 
 impl Condition {
     pub fn applies(&self, scheme: ColorScheme, display: Option<&str>) -> bool {
+        self.applies_with(scheme, Prefs::default(), display)
+    }
+
+    pub fn applies_with(&self, scheme: ColorScheme, prefs: Prefs, display: Option<&str>) -> bool {
         self.scheme.is_none_or(|s| s == scheme)
+            && self.prefs.iter().all(|(p, want)| prefs.get(*p) == *want)
             && self
                 .display
                 .as_deref()
@@ -331,7 +372,7 @@ enum Prelude {
     DefineColor(String, ColorExpr),
     Import(String),
     Keyframes(String),
-    Media(Option<ColorScheme>),
+    Media(Option<Media>),
     Display(String),
 }
 
@@ -406,16 +447,21 @@ impl<'i> AtRuleParser<'i> for TopLevel<'_, '_> {
                 self.cx.sheet.keyframes.insert(name, frames);
                 Ok(())
             }
-            Prelude::Media(scheme) => {
+            Prelude::Media(media) => {
                 let saved = self.cx.condition.clone();
-                match scheme {
-                    Some(s) => self.cx.condition.scheme = Some(s),
+                match media {
+                    Some(m) => {
+                        if m.scheme.is_some() {
+                            self.cx.condition.scheme = m.scheme;
+                        }
+                        self.cx.condition.prefs.extend(m.prefs);
+                    }
                     None => {
                         // A media query we can't evaluate: skip its rules.
                         self.cx.diag(
                             Severity::Warning,
                             loc,
-                            "only `@media (prefers-color-scheme: …)` is supported; skipping block",
+                            "only `@media` with `prefers-color-scheme`, `prefers-reduced-motion`, `prefers-contrast` or `prefers-reduced-transparency` is supported; skipping block",
                         );
                         while input.next().is_ok() {}
                         return Ok(());
@@ -496,27 +542,52 @@ impl<'i> RuleBodyItemParser<'i, (), CssError> for TopLevel<'_, '_> {
     }
 }
 
-fn parse_media<'i>(input: &mut Parser<'i>) -> PResult<Option<ColorScheme>> {
-    let mut scheme = None;
+fn parse_media<'i>(input: &mut Parser<'i>) -> PResult<Option<Media>> {
+    let mut media = Media::default();
     let mut ok = true;
     while !input.is_exhausted() {
         match input.next()?.clone() {
             Token::ParenthesisBlock => {
-                let s = input.parse_nested_block(|i| -> PResult<Option<ColorScheme>> {
+                let parsed = input.parse_nested_block(|i| -> PResult<Option<Media>> {
                     let feature = i.expect_ident()?.to_ascii_lowercase();
-                    if feature != "prefers-color-scheme" {
+                    let mut m = Media::default();
+                    if i.expect_colon().is_err() {
                         while i.next().is_ok() {}
                         return Ok(None);
                     }
-                    i.expect_colon()?;
-                    Ok(match i.expect_ident()?.to_ascii_lowercase().as_str() {
-                        "dark" => Some(ColorScheme::Dark),
-                        "light" => Some(ColorScheme::Light),
+                    let value = i.expect_ident()?.to_ascii_lowercase();
+                    let pref = |p: Pref, on: &str| match value.as_str() {
+                        v if v == on => Some((p, true)),
+                        "no-preference" => Some((p, false)),
                         _ => None,
-                    })
+                    };
+                    match feature.as_str() {
+                        "prefers-color-scheme" => {
+                            m.scheme = match value.as_str() {
+                                "dark" => Some(ColorScheme::Dark),
+                                "light" => Some(ColorScheme::Light),
+                                _ => return Ok(None),
+                            }
+                        }
+                        "prefers-reduced-motion" => {
+                            m.prefs.extend(pref(Pref::ReducedMotion, "reduce"))
+                        }
+                        "prefers-contrast" => m.prefs.extend(pref(Pref::MoreContrast, "more")),
+                        "prefers-reduced-transparency" => {
+                            m.prefs.extend(pref(Pref::ReducedTransparency, "reduce"))
+                        }
+                        _ => return Ok(None),
+                    }
+                    if m.scheme.is_none() && m.prefs.is_empty() {
+                        return Ok(None);
+                    }
+                    Ok(Some(m))
                 })?;
-                match s {
-                    Some(s) => scheme = Some(s),
+                match parsed {
+                    Some(m) => {
+                        media.scheme = m.scheme.or(media.scheme);
+                        media.prefs.extend(m.prefs);
+                    }
                     None => ok = false,
                 }
             }
@@ -528,7 +599,13 @@ fn parse_media<'i>(input: &mut Parser<'i>) -> PResult<Option<ColorScheme>> {
             _ => ok = false,
         }
     }
-    Ok(if ok { scheme } else { None })
+    Ok(
+        if ok && (media.scheme.is_some() || !media.prefs.is_empty()) {
+            Some(media)
+        } else {
+            None
+        },
+    )
 }
 
 fn parse_keyframes(cx: &mut Context<'_>, input: &mut Parser<'_>) -> Vec<Keyframe> {
@@ -687,6 +764,43 @@ pub fn declared_props(rule: &Rule) -> Vec<Prop> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn accessibility_media_queries() {
+        let sheet = Stylesheet::parse(
+            "@media (prefers-reduced-motion: reduce) { #a { color: red } }\n\
+             @media (prefers-contrast: more) and (prefers-color-scheme: dark) { #b { color: red } }\n\
+             @media (prefers-reduced-transparency: no-preference) { #c { color: red } }\n\
+             @media (hover: hover) { #d { color: red } }",
+            None,
+        );
+        let cond = |id: &str| {
+            sheet
+                .rules
+                .iter()
+                .find(|r| format!("{:?}", r.selectors).contains(id))
+                .map(|r| r.condition.clone())
+        };
+        let on = Prefs {
+            reduced_motion: true,
+            more_contrast: true,
+            reduced_transparency: true,
+        };
+        let a = cond("\"a\"").unwrap();
+        assert!(a.applies_with(ColorScheme::Dark, on, None));
+        assert!(!a.applies_with(ColorScheme::Dark, Prefs::default(), None));
+        let b = cond("\"b\"").unwrap();
+        assert!(b.applies_with(ColorScheme::Dark, on, None));
+        assert!(!b.applies_with(ColorScheme::Light, on, None));
+        let c = cond("\"c\"").unwrap();
+        assert!(c.applies_with(ColorScheme::Dark, Prefs::default(), None));
+        assert!(!c.applies_with(ColorScheme::Dark, on, None));
+        assert!(
+            cond("\"d\"").is_none(),
+            "unsupported features skip the block"
+        );
+        assert!(!sheet.diagnostics.is_empty());
+    }
+
     use super::*;
 
     #[test]

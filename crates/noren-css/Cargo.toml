@@ -13,7 +13,6 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
-thiserror.workspace = true
 cssparser.workspace = true
 
 [dev-dependencies]

@@ -26,8 +26,11 @@ cargo clippy --workspace --all-targets --all-features -- -D warnings
 cargo test --workspace --all-features
 ```
 
-CI also runs an MSRV check (1.88), each module group on its own, `cargo deny check all` and
-`cargo audit`.
+`scripts/pre-commit` runs the first two on staged Rust changes (`ln -s ../../scripts/pre-commit
+.git/hooks/pre-commit`). CI also runs the tests on macOS 14, 15 and 26, each module group on its
+own, an MSRV check (1.88), the performance budgets, golden images, coverage, the waybar corpus,
+`cargo deny check all`, `cargo audit` and `cargo machete`; fuzzing runs nightly. The test layers
+and how to run each are in [docs/testing/README.md](docs/testing/README.md).
 
 ## Conventions
 

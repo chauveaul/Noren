@@ -3,6 +3,7 @@
 #   cargo +nightly fuzz run css_parse -- -dict=fuzz/css.dict
 #   cargo +nightly fuzz run markup_parse
 #   cargo +nightly fuzz run format_parse
+#   cargo +nightly fuzz run config_parse
 [package]
 name = "noren-fuzz"
 version = "0.0.0"
@@ -16,6 +17,9 @@ cargo-fuzz = true
 libfuzzer-sys = "0.4"
 noren-css = { path = "../crates/noren-css" }
 noren-format = { path = "../crates/noren-format" }
+noren-config = { path = "../crates/noren-config" }
+noren-core = { path = "../crates/noren-core" }
+serde_json = "1.0"
 
 [[bin]]
 name = "css_parse"
@@ -36,6 +40,13 @@ bench = false
 [[bin]]
 name = "format_parse"
 path = "fuzz_targets/format_parse.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "config_parse"
+path = "fuzz_targets/config_parse.rs"
 test = false
 doc = false
 bench = false

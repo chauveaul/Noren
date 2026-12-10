@@ -1,0 +1,20 @@
+---
+source: crates/noren-core/tests/snapshots.rs
+expression: snapshot(&cfg)
+---
+window#waybar.top.eDP-1.Built-in-Retina-Display.notched  1512×38 @ (0, 0)
+  box.horizontal  1512×38 @ (0, 0)
+    box.modules-left  24×38 @ (0, 0)
+      widget  12×38 @ (0, 0)
+        box#workspaces.horizontal.module  12×38 @ (0, 0)
+      widget  12×38 @ (12, 0)
+        box#window.horizontal.module  12×38 @ (12, 0)
+    box.modules-center  60×38 @ (931, 0)
+      widget  60×38 @ (931, 0)
+        label#clock.module  60×38 @ (931, 0)
+    box.modules-right  120×38 @ (1392, 0)
+      widget  60×38 @ (1392, 0)
+        label#network.module  60×38 @ (1392, 0)
+      widget  60×38 @ (1452, 0)
+        label#battery.module  60×38 @ (1452, 0)
+    box.notch-gap  (hidden)

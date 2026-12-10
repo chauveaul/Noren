@@ -84,6 +84,12 @@ impl Loader<'_> {
         if depth > MAX_DEPTH {
             return Err(err(None, "includes nested too deep (a cycle?)".into()));
         }
+        // NORE-482: a file others can write could make noren run anything.
+        match crate::trust::check(path) {
+            crate::trust::Trust::Ok => {}
+            crate::trust::Trust::Warn(w) => self.warnings.push(w),
+            crate::trust::Trust::Refuse(why) => return Err(err(None, why)),
+        }
         let src = std::fs::read_to_string(path).map_err(|e| err(None, e.to_string()))?;
         if !self.files.iter().any(|f| f == path) {
             self.files.push(path.to_path_buf());

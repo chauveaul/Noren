@@ -93,6 +93,12 @@ fn run_plugin(
     reqs: mpsc::Receiver<Req>,
     ctx: Box<HostCtx>,
 ) -> Result<(), String> {
+    // NORE-482: a library others can write is code they could run as you.
+    match noren_config::trust::check(std::path::Path::new(&path)) {
+        noren_config::trust::Trust::Ok => {}
+        noren_config::trust::Trust::Warn(w) => tracing::warn!("cffi: {w}"),
+        noren_config::trust::Trust::Refuse(why) => return Err(why),
+    }
     let c_path = CString::new(path.clone()).map_err(|e| e.to_string())?;
     // SAFETY: dlopen of a user-configured library (trusted code by design, ADR-006).
     let lib = unsafe { libc::dlopen(c_path.as_ptr(), libc::RTLD_NOW | libc::RTLD_LOCAL) };

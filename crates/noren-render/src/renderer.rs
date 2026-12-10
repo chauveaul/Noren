@@ -83,6 +83,58 @@ impl Renderer {
     }
 
     /// Backing scale changed (moved to another display).
+    /// Turns the layout outlines on or off (also `NOREN_DEBUG=layout` at start).
+    pub fn set_debug_layout(&mut self, on: bool) {
+        self.debug_layout = on;
+        if !on {
+            for layers in self.nodes.values_mut() {
+                if let Some(d) = layers.debug.take() {
+                    d.removeFromSuperlayer();
+                }
+            }
+        }
+    }
+
+    /// The bar as premultiplied RGBA pixels (width, height, rows top to bottom), drawn
+    /// offscreen from the layer tree: golden-image tests and `noren msg screenshot`
+    /// (NORE-472). No Screen Recording permission needed. `renderInContext` skips a few
+    /// effects (background blur), which the goldens accept.
+    pub fn snapshot(&self) -> Option<(usize, usize, Vec<u8>)> {
+        use objc2_core_graphics::{
+            CGBitmapContextCreate, CGColorSpace, CGContext, CGImageAlphaInfo,
+        };
+        let b = self.root.bounds();
+        let (w, h) = (
+            (b.size.width * self.scale).round() as usize,
+            (b.size.height * self.scale).round() as usize,
+        );
+        if w == 0 || h == 0 {
+            return None;
+        }
+        let mut data = vec![0u8; w * h * 4];
+        let cs = CGColorSpace::new_device_rgb()?;
+        // SAFETY: `data` is a w×h premultiplied RGBA buffer that outlives the context, which
+        // is dropped at the end of this function.
+        let ctx = unsafe {
+            CGBitmapContextCreate(
+                data.as_mut_ptr().cast(),
+                w,
+                h,
+                8,
+                w * 4,
+                Some(&cs),
+                CGImageAlphaInfo::PremultipliedLast.0,
+            )
+        }?;
+        // Bitmap rows run top to bottom in memory while CG's origin is at the bottom left:
+        // flip, so row 0 is the bar's top edge.
+        CGContext::translate_ctm(Some(&ctx), 0.0, h as f64);
+        CGContext::scale_ctm(Some(&ctx), self.scale, -self.scale);
+        self.root.renderInContext(&ctx);
+        drop(ctx);
+        Some((w, h, data))
+    }
+
     pub fn set_scale(&mut self, scale: f64) {
         if scale != self.scale {
             self.scale = scale;

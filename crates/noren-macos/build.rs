@@ -37,26 +37,34 @@ fn tap() {
     let src = "adapter/noren-tap.m";
     println!("cargo:rerun-if-changed={src}");
     let dir = PathBuf::from(std::env::var_os("OUT_DIR").expect("OUT_DIR"));
+    let oslog = "adapter/noren-oslog.c";
+    println!("cargo:rerun-if-changed={oslog}");
     let obj = dir.join("noren-tap.o");
+    let obj_log = dir.join("noren-oslog.o");
     let lib = dir.join("libnoren_tap.a");
-    let ok = Command::new("xcrun")
-        .args([
-            "clang",
-            "-c",
-            "-fobjc-arc",
-            "-O2",
-            "-mmacosx-version-min=13.0",
-        ])
-        .arg(src)
-        .arg("-o")
-        .arg(&obj)
-        .status()
-        .map(|s| s.success())
-        .unwrap_or(false)
+    let compile = |src: &str, obj: &PathBuf| {
+        Command::new("xcrun")
+            .args([
+                "clang",
+                "-c",
+                "-fobjc-arc",
+                "-O2",
+                "-mmacosx-version-min=13.0",
+            ])
+            .arg(src)
+            .arg("-o")
+            .arg(obj)
+            .status()
+            .map(|s| s.success())
+            .unwrap_or(false)
+    };
+    let ok = compile(src, &obj)
+        && compile(oslog, &obj_log)
         && Command::new("xcrun")
             .args(["ar", "rcs"])
             .arg(&lib)
             .arg(&obj)
+            .arg(&obj_log)
             .status()
             .map(|s| s.success())
             .unwrap_or(false);
@@ -66,7 +74,7 @@ fn tap() {
         println!("cargo:rustc-link-lib=framework=CoreAudio");
         println!("cargo:rustc-cfg=noren_tap");
     } else {
-        println!("cargo:warning=couldn't compile {src}; cava can't capture audio");
+        println!("cargo:warning=couldn't compile {src} or {oslog}; cava can't capture audio and logs skip os_log");
     }
     println!("cargo:rustc-check-cfg=cfg(noren_tap)");
 }

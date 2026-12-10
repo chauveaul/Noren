@@ -28,5 +28,5 @@ pub mod values;
 pub use color::{ColorExpr, Rgba};
 pub use computed::{ComputedImage, ComputedShadow, ComputedStyle, Sides, Styler, MEDIUM_FONT_SIZE};
 pub use error::{Diagnostic, Severity};
-pub use stylesheet::{ColorScheme, Stylesheet};
+pub use stylesheet::{ColorScheme, Prefs, Stylesheet};
 pub use tree::{state, NodeId, StyleTree};

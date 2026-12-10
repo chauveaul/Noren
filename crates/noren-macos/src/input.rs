@@ -25,6 +25,16 @@ pub fn pointer(_mtm: MainThreadMarker, primary_height: f64) -> (f64, f64) {
 }
 
 /// System Settings → Accessibility → Display → Reduce motion.
+/// The accessibility display settings that CSS media queries can test.
+pub fn display_prefs(_mtm: MainThreadMarker) -> noren_css::Prefs {
+    let w = objc2_app_kit::NSWorkspace::sharedWorkspace();
+    noren_css::Prefs {
+        reduced_motion: w.accessibilityDisplayShouldReduceMotion(),
+        more_contrast: w.accessibilityDisplayShouldIncreaseContrast(),
+        reduced_transparency: w.accessibilityDisplayShouldReduceTransparency(),
+    }
+}
+
 pub fn reduce_motion(_mtm: MainThreadMarker) -> bool {
     let Some(cls) = AnyClass::get(c"NSWorkspace") else {
         return false;

@@ -6,7 +6,7 @@ Legend: ✅ same behavior · 🔁 macOS substitute · ➕ noren extension · ❌
 
 This matrix is the definition of done for 1.0: every ✅ and 🔁 row works, every ❌ row is documented.
 
-**1824 rows:** 813 ✅ · 356 🔁 · 46 ➕ · 609 ❌ (70 module pages, 1139 module options, 39 bar options).
+**1830 rows:** 813 ✅ · 356 🔁 · 52 ➕ · 609 ❌ (70 module pages, 1139 module options, 39 bar options).
 
 ## Bar options (waybar(5))
 
@@ -62,10 +62,11 @@ This matrix is the definition of done for 1.0: every ✅ and 🔁 row works, eve
 | -b, --bar <id> | ✅ |  |
 | -v, --version | ✅ | `-V` is also accepted |
 | -h, --help | ✅ |  |
-| `noren msg …` | ➕ | socket IPC (docs/ipc.md): version, protocol, reload, toggle/show/hide, set-mode, signal N, update [module], set <module> <json>, action, list, state, inspect, subscribe |
+| `noren msg …` | ➕ | socket IPC (docs/ipc.md): version, protocol, reload, toggle/show/hide, set-mode, signal N, update [module], set <module> <json>, action, list (with updates per minute), state, inspect, subscribe, debug on\|off, screenshot <png> |
 | `noren validate [path] [--strict]` | ➕ | config (with includes) and style diagnostics; exit 1 on errors |
 | `noren print-default-config`, `print-default-style`, `print-schema` | ➕ | bundled defaults and the config's JSON Schema |
-| `noren doctor` | ➕ | what noren sees: files, socket, PATH for commands, login item, Accessibility and Screen Recording (tray), displays |
+| `noren doctor` | ➕ | what noren sees: files, socket, PATH for commands, login item, each permission the config's modules need, logs and the last crash report, displays |
+| `noren permissions [open <name>]` | ➕ | the permissions the config's modules need and their state; `open` jumps to the System Settings pane |
 | `noren completions <shell>` | ➕ | bash, zsh, fish, elvish, powershell |
 | `noren login-item enable|disable|status` | ➕ | LaunchAgent with crash restart |
 | `noren --list-modules` | ➕ | module types compiled into this build |
@@ -2102,5 +2103,10 @@ CSS: `#wwan` (❌)
 | bar: `autohide` | hidden until the pointer touches the bar's screen edge (150 ms to show, 600 ms to hide) |
 | transparent gaps | with a transparent window and main box, clicks between modules go to the windows below |
 | CSS `@media (prefers-color-scheme: dark|light)` | follows the system appearance live, alongside style-dark.css / style-light.css |
+| CSS `@media (prefers-reduced-motion | prefers-contrast | prefers-reduced-transparency)` | follow Accessibility → Display (Reduce motion, Increase contrast, Reduce transparency) live |
+| VoiceOver | each module, workspace button and tray item is an accessibility element (text, tooltip, frame; buttons press like a click) |
+| `NOREN_LANG`, system languages | noren's own messages (permissions, tray hints) in English or French |
+| config and plugin file checks | files other users can write are refused or warned about (docs/security.md) |
+| CSS class `.no-permission` | on a module missing a macOS permission (tray without Accessibility shows a warning that opens System Settings; network without Location, with `.essid-unavailable`) |
 | CSS `@noren-display "<glob>" { … }` | rules for one display, case-insensitive `*`/`?` match on its name (css-nodes.md) |
 

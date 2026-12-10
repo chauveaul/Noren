@@ -1,0 +1,15 @@
+* { font-family: Menlo; font-size: 13px; }
+window#waybar { background: transparent; color: #cdd6f4; }
+.modules-left, .modules-right { margin: 8px 10px; }
+.module { padding: 0 10px; margin: 0 7px; background: #1e1e2e; }
+#custom-shadows { background: rgba(30,30,46,0.35); border-radius: 8px;
+  box-shadow: 0 0 0 2px #f38ba8, 4px 4px 6px #89b4fa; }
+#custom-sides { border-radius: 10px; border-style: solid; border-width: 3px 3px 3px 3px;
+  border-color: #f38ba8 #a6e3a1 #89b4fa #f9e2af; }
+#custom-corners { border-radius: 14px 2px 14px 2px / 14px 2px 6px 2px; border: 2px solid #cba6f7; }
+#custom-repeat { background: repeating-linear-gradient(45deg, #f5c2e7 0px, #f5c2e7 4px, #313244 4px, #313244 8px); color: #11111b; border-radius: 6px; }
+#custom-outline { outline: 2px dashed #a6e3a1; outline-offset: 2px; border-radius: 6px; }
+#custom-double { border: 6px double #fab387; border-radius: 8px; }
+#custom-groove { border: 6px groove #74c7ec; }
+#custom-inout { border-width: 4px; border-style: inset; border-color: #6c7086; }
+#custom-0O0 { font-feature-settings: "zero"; border-radius: 4px; }

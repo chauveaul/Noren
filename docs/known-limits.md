@@ -12,8 +12,7 @@ this page is the short list of things you'd trip over while daily-driving the ba
 | Group drawers ignore `always-visible-class`. | Children with that class stay inside the drawer. | Not scheduled. |
 | No `.drawer-leader` node. | With `hide-leader-when-expanded`, the leader is hidden directly instead of sliding out of a revealer. Selectors on `.drawer-leader` match nothing. | Not scheduled. |
 | Module menus (`menu`, `menu-file`, `menu-actions`). | Ignored. | M4 (NORE-250). |
-| Spaces awareness, pause on lock or display sleep. | The bar keeps polling while the Mac is locked. `fullscreen: "hide"` does work: the bar leaves a display while a window fills it (checked twice a second). | M5 (NORE-94). |
-| Permission onboarding (`.no-permission`, prompts in a signed app). | The tray prompts for Accessibility and Screen Recording from whatever process runs noren (the terminal while it's unbundled), and grants reset with every rebuild until noren is a signed `.app`. | M5 (NORE-109, ADR-007). |
+| Stage Manager hasn't been tried with the bar. | Turning it on rearranges every window, so it's a manual check; its strip is on the left edge, so no conflict is expected at the top. | M5 (NORE-98, manual). |
 | The Wi-Fi name needs Location. | A bare `noren` binary can't ask, so `{essid}` shows `essid-fallback` with `.essid-unavailable`. `scripts/bundle.sh` builds a `Noren.app` that asks once, as long as Location Services is on. Signed ad-hoc, its grants (Location, Accessibility, Screen Recording) reset whenever it's rebuilt; `scripts/signing-cert.sh` makes a local self-signed certificate that `bundle.sh` then signs with, which keeps them. `noren doctor` shows the state. | M5: a Developer ID signature keeps the grants across updates (ADR-007). |
 
 ## Different on macOS (by design)
@@ -135,6 +134,14 @@ this page is the short list of things you'd trip over while daily-driving the ba
   heights differ a little from cava's. Building it needs the Xcode command-line tools.
 - **cffi (M4):** noren's own plugin ABI (docs/plugins.md); waybar's GTK-based CFFI binaries
   can't load. Plugins are trusted native code: a crash in one ends the bar.
+- **System state (M5):** polling pauses while the screen is locked or asleep or another user
+  is active, and everything re-reads on return. `@media (prefers-reduced-motion)`,
+  `(prefers-contrast: more)` and `(prefers-reduced-transparency)` follow the Accessibility
+  settings live. makiwm's IPC has no fullscreen flag, so `fullscreen: "hide"` keeps using
+  window geometry, which catches makiwm's fullscreen too.
+- **Permissions (M5):** System Audio Recording has no public status query, so `noren
+  permissions` reports it as unknown until cava starts. The Accessibility warning in the tray
+  stays until the next tray scan after it's granted (2 s).
 - **`noren audio menu`:** a native menu at the pointer. It briefly makes the process an
   accessory app, so run it from a keybind or `on-click`, not over SSH.
 

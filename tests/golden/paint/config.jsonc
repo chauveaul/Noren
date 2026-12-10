@@ -1,0 +1,15 @@
+// Golden image (NORE-472): box paint. Fixed width so the image is display-independent.
+{
+  "position": "bottom", "height": 44, "width": 1000, "layer": "bottom",
+  "modules-left": ["custom/shadows", "custom/sides", "custom/corners", "custom/repeat"],
+  "modules-right": ["custom/outline", "custom/double", "custom/groove", "custom/inout", "custom/0O0"],
+  "custom/shadows": {"format": "shadows"},
+  "custom/sides": {"format": "sides"},
+  "custom/corners": {"format": "corners"},
+  "custom/repeat": {"format": "repeat"},
+  "custom/outline": {"format": "outline"},
+  "custom/double": {"format": "double"},
+  "custom/groove": {"format": "groove"},
+  "custom/inout": {"format": "inset"},
+  "custom/0O0": {"format": "0O0 100"}
+}
