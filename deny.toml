@@ -1,0 +1,42 @@
+# cargo-deny configuration. CI runs `cargo deny check all`.
+[graph]
+targets = ["aarch64-apple-darwin", "x86_64-apple-darwin"]
+all-features = true
+
+[advisories]
+version = 2
+yanked = "deny"
+ignore = []
+
+[licenses]
+version = 2
+# Everything here is MIT-compatible, so noren can stay MIT (see docs/adr/README.md, NORE-12).
+allow = [
+  "MIT",
+  "Apache-2.0",
+  "Apache-2.0 WITH LLVM-exception",
+  "BSD-2-Clause",
+  "BSD-3-Clause",
+  "ISC",
+  "Zlib",
+  "Unicode-3.0",
+  "MPL-2.0",
+]
+confidence-threshold = 0.9
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+allow-wildcard-paths = true
+deny = [
+  # GTK on macOS was considered and rejected (ADR-001); keep it from creeping in.
+  { name = "gtk", reason = "noren renders natively (ADR-001)" },
+  { name = "gtk4", reason = "noren renders natively (ADR-001)" },
+  # GPL crates would force a relicense (NORE-12). niri-ipc is GPL-3.0-or-later.
+  { name = "niri-ipc", reason = "GPL; talk to makiwm with noren's own serde types (ADR-005)" },
+]
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]

@@ -1,0 +1,17 @@
+[package]
+name = "spike-notch"
+description = "M0 spike (NORE-26): notch geometry, window levels and menu bar coexistence"
+version = "0.0.0"
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+anyhow.workspace = true
+serde_json.workspace = true
+objc2.workspace = true
+objc2-foundation = { workspace = true, features = ["NSString", "NSGeometry", "NSRunLoop", "NSDate", "NSArray", "NSDictionary", "NSValue", "NSUserDefaults", "NSDistributedNotificationCenter", "NSNotification"] }
+objc2-app-kit = { workspace = true, features = ["NSApplication", "NSRunningApplication", "NSScreen", "NSWindow", "NSPanel", "NSView", "NSColor", "NSResponder", "NSGraphics", "objc2-quartz-core", "objc2-core-foundation"] }
+objc2-quartz-core = { workspace = true, features = ["CALayer", "CATextLayer", "CATransaction", "objc2-core-graphics"] }
+objc2-core-foundation = { workspace = true, features = ["CFArray", "CFDictionary", "CFNumber", "CFString"] }
+objc2-core-graphics = { workspace = true, features = ["CGColor", "CGWindow", "CGEvent", "CGEventTypes", "CGRemoteOperation", "CGDirectDisplay"] }

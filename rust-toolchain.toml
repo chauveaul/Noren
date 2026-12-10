@@ -1,0 +1,8 @@
+# Same toolchain makiwm's CI lints with. Bump both repos together: a new Rust release adds
+# clippy lints, and pinning keeps main from going red on its own.
+# The MSRV (1.88, Cargo.toml `rust-version`) is checked separately by CI.
+[toolchain]
+channel = "1.95.0"
+components = ["rustfmt", "clippy"]
+targets = ["aarch64-apple-darwin", "x86_64-apple-darwin"]
+profile = "minimal"

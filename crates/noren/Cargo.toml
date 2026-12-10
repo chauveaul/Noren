@@ -1,0 +1,44 @@
+[package]
+name = "noren"
+description.workspace = true
+version.workspace = true
+authors.workspace = true
+license.workspace = true
+edition.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "noren"
+path = "src/main.rs"
+
+[features]
+default = ["all-modules"]
+all-modules = ["noren-modules/all"]
+clock = ["noren-modules/clock"]
+system = ["noren-modules/system"]
+network = ["noren-modules/network"]
+audio = ["noren-modules/audio"]
+media = ["noren-modules/media"]
+power = ["noren-modules/power"]
+wm-makiwm = ["noren-modules/wm-makiwm"]
+wm-aerospace = ["noren-modules/wm-aerospace"]
+wm-yabai = ["noren-modules/wm-yabai"]
+tray = ["noren-modules/tray"]
+bluetooth = ["noren-modules/bluetooth"]
+privacy = ["noren-modules/privacy"]
+scripting = ["noren-modules/scripting"]
+
+[dependencies]
+anyhow.workspace = true
+clap.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+noren-core.workspace = true
+noren-config.workspace = true
+noren-ipc.workspace = true
+noren-modules.workspace = true

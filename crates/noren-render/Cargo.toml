@@ -1,0 +1,16 @@
+[package]
+name = "noren-render"
+description = "Layout (taffy) and CALayer/CoreText rendering for noren"
+version.workspace = true
+authors.workspace = true
+license.workspace = true
+edition.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+noren-core.workspace = true

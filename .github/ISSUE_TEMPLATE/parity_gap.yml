@@ -1,0 +1,27 @@
+name: waybar parity gap
+description: A waybar option, module, CSS node or behavior that noren is missing or does differently
+labels: [parity]
+body:
+  - type: input
+    id: feature
+    attributes:
+      label: waybar feature
+      placeholder: "e.g. network: format-linked, or #workspaces button.urgent"
+    validations:
+      required: true
+  - type: textarea
+    id: waybar
+    attributes:
+      label: What waybar does
+      description: Link the man page or wiki section if you can.
+    validations:
+      required: true
+  - type: textarea
+    id: noren
+    attributes:
+      label: What noren does now
+  - type: textarea
+    id: config
+    attributes:
+      label: Config/style snippet
+      render: jsonc

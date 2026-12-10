@@ -1,0 +1,18 @@
+[package]
+name = "spike-render"
+description = "M0 spike (NORE-33): CALayer + CoreText text quality, font fallback, cost and blur"
+version = "0.0.0"
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+anyhow.workspace = true
+libc = "0.2"
+objc2.workspace = true
+objc2-foundation = { workspace = true, features = ["NSString", "NSGeometry", "NSRunLoop", "NSDate", "NSArray", "NSDictionary", "NSValue", "NSAttributedString", "NSObject", "NSKeyValueCoding"] }
+objc2-app-kit = { workspace = true, features = ["NSApplication", "NSRunningApplication", "NSScreen", "NSWindow", "NSPanel", "NSView", "NSColor", "NSResponder", "NSGraphics", "NSFont", "NSFontDescriptor", "NSAttributedString", "NSText", "NSTextField", "NSControl", "NSVisualEffectView", "objc2-quartz-core", "objc2-core-foundation"] }
+objc2-quartz-core = { workspace = true, features = ["CALayer", "CATextLayer", "CATransaction", "objc2-core-graphics"] }
+objc2-core-foundation = { workspace = true, features = ["CFAttributedString", "CFString", "CFCGTypes"] }
+objc2-core-graphics = { workspace = true, features = ["CGColor", "CGColorSpace", "CGContext", "CGBitmapContext", "CGImage"] }
+objc2-core-text = { workspace = true, features = ["CTLine", "objc2-core-graphics"] }

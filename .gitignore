@@ -1,0 +1,8 @@
+/target
+*.app
+.DS_Store
+/dist
+# Compatibility corpus files are fetched by scripts/fetch-corpus.sh (see tests/corpus/README.md)
+/tests/corpus/files/
+# Spike output (screenshots, traces) that is too big to commit
+/docs/spikes/out/

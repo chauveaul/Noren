@@ -1,0 +1,16 @@
+[package]
+name = "noren-css"
+description = "GTK-CSS dialect parser, selectors, cascade and computed styles (pure Rust)"
+version.workspace = true
+authors.workspace = true
+license.workspace = true
+edition.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+thiserror.workspace = true

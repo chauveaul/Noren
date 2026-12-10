@@ -1,0 +1,47 @@
+[package]
+name = "noren-modules"
+description = "Every noren module, each group behind a cargo feature"
+version.workspace = true
+authors.workspace = true
+license.workspace = true
+edition.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+noren-core.workspace = true
+tracing.workspace = true
+
+# One feature per module group, so a slim build only compiles what it needs.
+# The `noren` binary turns all of them on by default; `--no-default-features --features ...`
+# picks a subset. Names follow docs/parity.md's grouping.
+[features]
+default = []
+all = ["clock", "system", "network", "audio", "media", "power", "wm-makiwm", "wm-aerospace", "wm-yabai", "tray", "bluetooth", "privacy", "scripting"]
+# clock, calendar tooltip
+clock = []
+# cpu, memory, disk, load, temperature, cpu-graph
+system = []
+# network, wwan
+network = []
+# pulseaudio/wireplumber/sndio/jack equivalents over CoreAudio, plus the sliders
+audio = []
+# mpris (Now Playing), mpd, cava
+media = []
+# battery, upower, backlight, power profiles, idle inhibitor
+power = []
+# niri-* modules talking to makiwm over its niri-compatible IPC
+wm-makiwm = []
+wm-aerospace = []
+wm-yabai = []
+# tray (menu bar extras via Accessibility)
+tray = []
+bluetooth = []
+# privacy (mic/camera/screen-recording in use)
+privacy = []
+# custom, custom-graph, image, user, cffi
+scripting = []
