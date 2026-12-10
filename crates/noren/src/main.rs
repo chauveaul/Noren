@@ -1,9 +1,16 @@
 //! `noren`: a waybar-compatible status bar for macOS.
 
+mod animate;
 mod bars;
 mod cli;
+mod commands;
+mod config;
+mod host;
+mod ipc;
 mod logging;
+mod login;
 mod msg;
+mod tooltip;
 
 use anyhow::Result;
 use clap::Parser;
@@ -16,6 +23,31 @@ fn main() -> Result<()> {
 
     match cli.command {
         Some(Command::Msg(args)) => msg::run(args),
+        Some(Command::Validate { ref path, strict }) => {
+            let code = commands::validate(&cli, path.clone(), strict)?;
+            std::process::exit(code)
+        }
+        Some(Command::PrintDefaultConfig) => {
+            commands::print_raw(noren_config::DEFAULT_CONFIG);
+            Ok(())
+        }
+        Some(Command::PrintDefaultStyle) => {
+            commands::print_raw(noren_config::DEFAULT_STYLE);
+            Ok(())
+        }
+        Some(Command::PrintSchema) => {
+            commands::print_schema();
+            Ok(())
+        }
+        Some(Command::Doctor) => {
+            let code = commands::doctor(&cli)?;
+            std::process::exit(code)
+        }
+        Some(Command::Completions { shell }) => {
+            commands::completions(shell);
+            Ok(())
+        }
+        Some(Command::LoginItem { action }) => login::run(action),
         None if cli.list_modules => {
             for m in noren_modules::COMPILED {
                 println!("{:<24} {}", m.name, m.group.feature());
@@ -27,31 +59,30 @@ fn main() -> Result<()> {
 }
 
 fn run_bar(cli: &Cli) -> Result<()> {
-    let env = noren_config::ConfigEnv::from_process();
-    let config = cli
-        .config
-        .clone()
-        .or_else(|| noren_config::find_first(&env, noren_config::CONFIG_NAMES, |p| p.is_file()));
-    let style = cli
-        .style
-        .clone()
-        .or_else(|| noren_config::find_first(&env, noren_config::STYLE_NAMES, |p| p.is_file()));
     tracing::info!(version = env!("CARGO_PKG_VERSION"), "starting noren");
-    tracing::info!(config = ?config, style = ?style, "resolved files");
     tracing::debug!(
         modules = noren_modules::COMPILED.len(),
         "compiled-in modules"
     );
-    let Some(config) = config else {
-        anyhow::bail!("no config found; put one at ~/.config/noren/config.jsonc (or pass -c)");
-    };
+    let sources = config::Sources::new(cli.config.clone(), cli.style.clone(), cli.bar.clone());
+    let socket = noren_ipc::default_socket_path();
+    if let Err(e) = ipc::lock(&socket) {
+        if login::started_by_launchd() {
+            // A login item next to a manually started bar: not a crash, don't get restarted.
+            tracing::info!("{e:#}");
+            std::process::exit(0);
+        }
+        return Err(e);
+    }
     let mtm = noren_macos::MainThreadMarker::new()
         .ok_or_else(|| anyhow::anyhow!("noren must start on the main thread"))?;
-    noren_macos::app::run(mtm, move |mtm| match bars::App::new(mtm, config, style) {
+    noren_macos::app::run(mtm, move |mtm| match bars::App::new(mtm, sources) {
         Ok(app) => {
             bars::APP.with(|a| *a.borrow_mut() = Some(app));
-            bars::with_app(|a| a.start());
+            bars::with_app(|a| a.start(socket));
             bars::spawn_watcher();
+            bars::spawn_visibility_poller();
+            bars::spawn_animation_ticker();
         }
         Err(e) => {
             tracing::error!("{e:#}");

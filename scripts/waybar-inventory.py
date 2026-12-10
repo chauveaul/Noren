@@ -140,6 +140,7 @@ LINUX_PATHS = re.compile(r"^(device|bat|adapter|hwmon-path.*|thermal-zone|input-
 OPTION_OVERRIDES = {
     # (page, option): (status, note)
     ("custom", "signal"): (SUB, "macOS has no real-time signals: `noren msg signal N` replaces `pkill -RTMIN+N waybar`"),
+    ("custom", "exec"): (SUB, "`sh -c` with the login shell's environment; `$WAYBAR_OUTPUT_NAME` per output"),
     ("network", "interface"): (SAME, "BSD names (`en0`, `utun3`); glob patterns kept"),
     ("network", "family"): (SAME, "ipv4/ipv6/ipv4_6 via getifaddrs"),
     ("network", "rfkill"): (NO, "no rfkill on macOS; Wi-Fi power state is reported instead"),
@@ -192,16 +193,16 @@ BAR_OPTIONS = {
     "no-center": (SAME, "deprecated in waybar; accepted"),
     "spacing": (SAME, ""),
     "name": (SAME, "added as a class on `window#waybar`"),
-    "mode": (SUB, "`dock`, `overlay`, `invisible` as in waybar; `hide` shows the bar while `modifier-reset`'s key is held (global flagsChanged monitor, needs Accessibility)"),
+    "mode": (SUB, "`dock`, `overlay`, `invisible` as in waybar; `hide` shows the bar on top while ⌘ is held (polled, no Accessibility permission); also `noren msg set-mode`"),
     "start_hidden": (SAME, ""),
-    "modifier-reset": (SUB, "see `mode`"),
+    "modifier-reset": (SUB, "`press` (default); `release` keeps the bar while the pointer is on it after ⌘ is released"),
     "exclusive": (SUB, "no layer-shell exclusive zone: overlay mode needs none; otherwise the makiwm handshake / yabai / AeroSpace recipes (docs/spikes/screen-space.md)"),
     "fixed-center": (SAME, ""),
     "passthrough": (SAME, "NSWindow.ignoresMouseEvents"),
     "ipc": (NO, "sway's bar IPC (`bar_id`): replaced by `noren msg show|hide|toggle|set-mode --bar <id>`"),
     "id": (SAME, "also the target of `noren msg … --bar`"),
     "include": (SAME, ""),
-    "reload_style_on_change": (SAME, "FSEvents watch"),
+    "reload_style_on_change": (SAME, "watches config, includes, style and `@import`s (mtime polling, rename-safe); without it changes apply on `noren msg reload` / SIGUSR2"),
     "on-sigusr1": (SAME, "signals work on macOS; `noren msg` is the preferred interface"),
     "on-sigusr2": (SAME, ""),
     "blur": (SUB, "NSVisualEffectView behind the bar (docs/spikes/render.md); compositor blur rules don't exist"),
@@ -217,13 +218,18 @@ CLI = [
     ("-b, --bar <id>", SAME, ""),
     ("-v, --version", SAME, "`-V` is also accepted"),
     ("-h, --help", SAME, ""),
-    ("`noren msg …`", EXT, "socket IPC: version, reload, toggle/show/hide [--bar], set-mode, signal N (ADR-005)"),
+    ("`noren msg …`", EXT, "socket IPC (docs/ipc.md): version, protocol, reload, toggle/show/hide, set-mode, signal N, update [module], set <module> <json>, action, list, state, inspect, subscribe"),
+    ("`noren validate [path] [--strict]`", EXT, "config (with includes) and style diagnostics; exit 1 on errors"),
+    ("`noren print-default-config`, `print-default-style`, `print-schema`", EXT, "bundled defaults and the config's JSON Schema"),
+    ("`noren doctor`", EXT, "what noren sees: files, socket, PATH for commands, login item, displays"),
+    ("`noren completions <shell>`", EXT, "bash, zsh, fish, elvish, powershell"),
+    ("`noren login-item enable|disable|status`", EXT, "LaunchAgent with crash restart"),
     ("`noren --list-modules`", EXT, "module types compiled into this build"),
 ]
 SIGNALS = [
     ("SIGUSR1", SAME, "toggle visibility (or `on-sigusr1`); same as `noren msg toggle`"),
     ("SIGUSR2", SAME, "reload (or `on-sigusr2`); same as `noren msg reload`"),
-    ("SIGINT", SAME, "quit"),
+    ("SIGINT, SIGTERM, SIGHUP", SAME, "clean quit: module scripts are killed with their process groups, the socket is removed"),
     ("SIGRTMIN+N", NO, "macOS has no real-time signals. Use `noren msg signal N`; `custom` modules keep their `signal` option"),
     ("SIGCHLD", SAME, "child reaping for `exec` scripts"),
 ]
@@ -233,11 +239,21 @@ RUNTIME = [
     ("Reload (config + style) without restart", SAME, ""),
     ("`style-light.css` / `style-dark.css` by system appearance", SAME, "NSApp.effectiveAppearance KVO"),
     ("`@import` in style.css", SAME, ""),
-    ("Hide mode (show while modifier held)", SUB, "global flagsChanged monitor; needs Accessibility"),
+    ("Hide mode (show while modifier held)", SUB, "⌘, polled ten times a second; no Accessibility permission"),
     ("Layer-shell exclusive zone", SUB, "see `exclusive`"),
-    ("GTK tooltips", SUB, "native tooltip panel styled from `tooltip` CSS nodes"),
+    ("GTK tooltips", SUB, "a click-through panel with GTK's `tooltip > box > label` nodes; 500 ms hover delay (60 ms while browsing), live updates, multi-line"),
+    ("Scroll events", SUB, "wheel notches are steps; trackpad deltas accumulate to `smooth-scrolling-threshold`, which defaults to 10 pt (waybar's 0 would fire on every trackpad event)"),
+    ("Mouse buttons", SAME, "left/middle/right/back/forward, double and triple clicks, `-release` variants"),
+    ("Commands (`on-click`, `exec`, …)", SUB, "`sh -c` with the login shell's environment (launchd's PATH lacks Homebrew), each in its own process group"),
+    ("`$WAYBAR_OUTPUT_NAME` in scripts", SUB, "makiwm's output name when makiwm runs, else `eDP-1` / `DP-n`; `$NOREN_OUTPUT` is the display name"),
+    ("CSS `transition` / `@keyframes`", SUB, "colors, opacity and box lengths interpolate; other properties switch halfway; Reduce Motion skips transitions"),
+    ("`-gtk-icontheme(\"name\")`", SUB, "common freedesktop icon names map to SF Symbols"),
+    ("Invalid config on reload", EXT, "the last good config stays and an error strip (`label#noren-error.error`) shows the message"),
     ("GTK menus (`menu-file`)", SUB, "NSMenu built from the GtkBuilder XML subset"),
     ("Cursor shapes (`cursor` option)", SUB, "NSCursor equivalents for the cursor-shape-v1 names; unknown names → arrow"),
+    ("fmt format strings (`{name:>3}`, `{used:0.1f}`, `{:{w}}`)", SAME, "fmt/std::format fill, align, sign, `#`, `0`, width, precision and types; fmt's column widths and float output"),
+    ("chrono specs (`{:%H:%M}`, `{:L%A}`)", SAME, "chrono strftime; `L` uses the `locale` option; `%E`/`%O` modifiers are ignored; glibc `%-d` padding flags are accepted"),
+    ("Invalid format string or missing argument", SUB, "waybar throws; noren shows the format string as text and logs once"),
     ("Pango markup in formats", SUB, "subset: span attributes (foreground, background, font_*, weight, style, size, rise, underline, strikethrough, alpha), b/i/u/s/tt/big/small/sub/sup"),
 ]
 CSS_NODES = [
@@ -252,10 +268,14 @@ CSS_NODES = [
     (".module", SAME, "on every module label"),
     ("#<module> / #<module>.<instance>", SAME, "`clock#utc` → `#clock.utc`"),
     (":hover", SAME, "tracking areas"),
+    (":active", SAME, "while a button is held on a module"),
+    ("scale, contents, trough, highlight, slider (`…/slider` modules)", SAME, "GTK's scale nodes; drag and scroll change the value"),
+    ("revealer.drawer, .drawer-child", SAME, "drawer groups slide open over `transition-duration`"),
+    ("label#noren-error.error", EXT, "the config error strip"),
     ("tooltip, tooltip label", SUB, "native tooltip panel honors these nodes"),
     ("menu, menuitem", SUB, "NSMenu can't be fully styled: only font and color carry over"),
     ("#<group-name> (group/<name>)", SAME, ""),
-    (".drawer, .drawer-leader, .expanded, .empty (groups)", SAME, "Core Animation transitions"),
+    (".expanded, .empty (groups)", SAME, "`.drawer-leader` doesn't exist: with `hide-leader-when-expanded` the leader is hidden instead of wrapped"),
 ]
 EXTENSIONS = [
     ("bar: `menubar`", "auto | overlay | replace | below: how the bar shares the top strip with the system menu bar; auto follows the menu bar auto-hide setting (notch.md)"),
@@ -278,6 +298,9 @@ EXTENSIONS = [
     ("CSS `-noren-corner-curve: continuous`", "squircle corners (`CALayer.cornerCurve`)"),
     ("CSS `-noren-cursor`", "pointer shape over a node (plain `cursor` stays ignored, as in GTK)"),
     ("CSS `#noren`", "alias of `#waybar`: `window#noren` matches the bar window"),
+    ("CSS image sources `sf:<symbol>`, `app:<bundle id or path>`", "SF Symbols tinted with `color`, application icons; SVG files render at the display scale"),
+    ("bar: `autohide`", "hidden until the pointer touches the bar's screen edge (150 ms to show, 600 ms to hide)"),
+    ("transparent gaps", "with a transparent window and main box, clicks between modules go to the windows below"),
     ("CSS `@media (prefers-color-scheme: dark|light)`", "follows the system appearance live, alongside style-dark.css / style-light.css"),
     ("CSS `@noren-display \"<glob>\" { … }`", "rules for one display, case-insensitive `*`/`?` match on its name (css-nodes.md)"),
 ]
@@ -294,11 +317,59 @@ def classify_option(page, opt):
     status, backend, alt = MODULES[page]
     if status == NO:
         return NO, f"module unavailable ({backend})"
+    if opt == "smooth-scrolling-threshold":
+        return SUB, "default 10 pt for trackpads (waybar: 0)"
     if GENERIC.match(opt):
         return SAME, ""
     if LINUX_PATHS.match(opt):
         return SUB, "Linux identifier; macOS meaning per the module backend"
     return (SAME if status == SAME else SUB), ""
+
+
+
+def norm_type(t):
+    """The JSON types a man-page type string allows ([] = any)."""
+    t = t.lower()
+    out = []
+    if "string" in t or "strirng" in t:
+        out.append("string")
+    if "bool" in t:
+        out.append("boolean")
+    if "float" in t or "double" in t:
+        out.append("number")
+    elif any(w in t for w in ("int", "uint", "interger")):
+        out.append("integer")
+    if "array" in t or "[]" in t or "list" in t:
+        out.append("array")
+    if "object" in t or "map[" in t:
+        out.append("object")
+    return out
+
+
+def write_options(root, inventory):
+    """crates/noren-config/data/options.json: the option table `noren validate` and the JSON
+    Schema use (types, defaults, macOS status), without the man-page prose."""
+    def opt(o):
+        e = {"types": norm_type(o.get("type", ""))}
+        if o.get("default"):
+            e["default"] = o["default"]
+        if o["status"] == NO:
+            e["unsupported"] = o.get("note") or "not available on macOS"
+        return e
+    bar = {o["name"]: opt(o) for o in inventory["bar_options"]}
+    modules = {}
+    for key, m in inventory["modules"].items():
+        name = m.get("config_name")
+        if not name:
+            continue
+        entry = {"options": {o["name"]: opt(o) for o in m["options"] if " " not in o["name"]}}
+        if m["status"] == NO:
+            entry["unsupported"] = m.get("alternative") or m.get("backend") or "not available on macOS"
+        modules[name] = entry
+    out = {"waybar_version": inventory["waybar_version"], "bar": bar, "modules": modules}
+    path = root / "crates" / "noren-config" / "data" / "options.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(out, indent=None, separators=(",", ":"), ensure_ascii=False, sort_keys=True) + "\n")
 
 
 def main(waybar_dir):
@@ -338,6 +409,8 @@ def main(waybar_dir):
         n = o["name"]
         if n in BAR_OPTIONS:
             st, note = BAR_OPTIONS[n]
+        elif n == "always-visible-class":
+            st, note = NO, "not yet: children with this class don't leave the drawer"
         elif n in GROUP_OPTION_NAMES or n.startswith("expand-"):
             st, note = SAME, ("group/drawer option" if n in GROUP_OPTION_NAMES else "")
         else:
@@ -450,6 +523,7 @@ def main(waybar_dir):
     (root / "docs" / "parity.md").write_text(text)
     inventory["counts"] = counts
     (root / "docs" / "parity" / "inventory.json").write_text(json.dumps(inventory, indent=1, ensure_ascii=False) + "\n")
+    write_options(root, inventory)
     unexplained = [k for k in ("cli", "signals", "runtime", "css_nodes") for r in inventory[k] if r["status"] == NO and not r["note"]]
     unexplained += [m for m, e in inventory["modules"].items() if e["status"] == NO and not (e["backend"] and e["alternative"])]
     unexplained += [f"{m}.{o['name']}" for m, e in inventory["modules"].items() for o in e["options"] if o["status"] == NO and not o["note"]]

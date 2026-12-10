@@ -2,6 +2,7 @@
 //! measures text for it ([`text::Measurer`]) and turns the styled, laid-out tree into a layer
 //! tree ([`renderer::Renderer`]). Everything here runs on the main thread.
 
+pub mod images;
 pub mod paint;
 pub mod renderer;
 pub mod text;

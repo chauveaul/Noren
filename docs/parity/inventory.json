@@ -136,7 +136,7 @@
    "default": "",
    "desc": "Selects one of the preconfigured display modes. This is an equivalent of the sway-bar(5) *mode* command and supports the same values: *dock*, *hide*, *invisible*, *overlay*. Note: *hide* and *invisible* modes may be not as useful without Sway IPC.",
    "status": "🔁",
-   "note": "`dock`, `overlay`, `invisible` as in waybar; `hide` shows the bar while `modifier-reset`'s key is held (global flagsChanged monitor, needs Accessibility)"
+   "note": "`dock`, `overlay`, `invisible` as in waybar; `hide` shows the bar on top while ⌘ is held (polled, no Accessibility permission); also `noren msg set-mode`"
   },
   {
    "name": "start_hidden",
@@ -152,7 +152,7 @@
    "default": "*press*",
    "desc": "Defines the timing of modifier key to reset the bar visibility. To reset the visibility of the bar with the press of the modifier key use *press*. Use *release* to reset the visibility upon the release of the modifier key and only if no other action happened while the key was pressed. This prevents hiding the bar when the modifier is used to switch a workspace, change binding mode, or start a keybinding.",
    "status": "🔁",
-   "note": "see `mode`"
+   "note": "`press` (default); `release` keeps the bar while the pointer is on it after ⌘ is released"
   },
   {
    "name": "exclusive",
@@ -208,7 +208,7 @@
    "default": "*false*",
    "desc": "Option to enable reloading the css style if a modification is detected on the style sheet file or any imported css files.",
    "status": "✅",
-   "note": "FSEvents watch"
+   "note": "watches config, includes, style and `@import`s (mtime polling, rename-safe); without it changes apply on `noren msg reload` / SIGUSR2"
   },
   {
    "name": "on-sigusr1",
@@ -255,8 +255,8 @@
    "type": "string",
    "default": "\"\"",
    "desc": "Defines the CSS class that marks a child module as always visible. The module carrying this class remains shown while the drawer is collapsed and drives the drawer's visibility management. When empty, the leader (first) module is used.",
-   "status": "✅",
-   "note": "group/drawer option"
+   "status": "❌",
+   "note": "not yet: children with this class don't leave the drawer"
   },
   {
    "name": "reveal-delay",
@@ -473,8 +473,8 @@
      "type": "double",
      "default": "",
      "desc": "Threshold to be used when scrolling.",
-     "status": "✅",
-     "note": ""
+     "status": "🔁",
+     "note": "default 10 pt for trackpads (waybar: 0)"
     },
     {
      "name": "reverse-scrolling",
@@ -859,8 +859,8 @@
      "type": "double",
      "default": "",
      "desc": "Threshold to be used when scrolling.",
-     "status": "✅",
-     "note": ""
+     "status": "🔁",
+     "note": "default 10 pt for trackpads (waybar: 0)"
     },
     {
      "name": "tooltip",
@@ -1171,8 +1171,8 @@
      "type": "double",
      "default": "",
      "desc": "Threshold to be used when scrolling.",
-     "status": "✅",
-     "note": ""
+     "status": "🔁",
+     "note": "default 10 pt for trackpads (waybar: 0)"
     },
     {
      "name": "tooltip",
@@ -1851,8 +1851,8 @@
      "type": "double",
      "default": "",
      "desc": "Threshold to be used when scrolling",
-     "status": "✅",
-     "note": ""
+     "status": "🔁",
+     "note": "default 10 pt for trackpads (waybar: 0)"
     },
     {
      "name": "tooltip",
@@ -2178,8 +2178,8 @@
      "type": "double",
      "default": "",
      "desc": "Threshold to be used when scrolling.",
-     "status": "✅",
-     "note": ""
+     "status": "🔁",
+     "note": "default 10 pt for trackpads (waybar: 0)"
     },
     {
      "name": "tooltip",
@@ -2394,8 +2394,8 @@
      "type": "double",
      "default": "",
      "desc": "Threshold to be used when scrolling.",
-     "status": "✅",
-     "note": ""
+     "status": "🔁",
+     "note": "default 10 pt for trackpads (waybar: 0)"
     },
     {
      "name": "tooltip",
@@ -2445,8 +2445,8 @@
      "type": "string",
      "default": "",
      "desc": "The path to the script, which should be executed. At most 256 KiB of its output (of each line, if the script runs continuously) is used; the rest is discarded.",
-     "status": "✅",
-     "note": ""
+     "status": "🔁",
+     "note": "`sh -c` with the login shell's environment; `$WAYBAR_OUTPUT_NAME` per output"
     },
     {
      "name": "exec-if",
@@ -2613,8 +2613,8 @@
      "type": "double",
      "default": "",
      "desc": "Threshold to be used when scrolling.",
-     "status": "✅",
-     "note": ""
+     "status": "🔁",
+     "note": "default 10 pt for trackpads (waybar: 0)"
     },
     {
      "name": "tooltip",
@@ -2883,8 +2883,8 @@
      "type": "double",
      "default": "",
      "desc": "Threshold to be used when scrolling.",
-     "status": "✅",
-     "note": ""
+     "status": "🔁",
+     "note": "default 10 pt for trackpads (waybar: 0)"
     },
     {
      "name": "tooltip",
@@ -3133,8 +3133,8 @@
      "type": "double",
      "default": "",
      "desc": "Threshold to be used when scrolling.",
-     "status": "✅",
-     "note": ""
+     "status": "🔁",
+     "note": "default 10 pt for trackpads (waybar: 0)"
     },
     {
      "name": "tooltip",
@@ -4852,8 +4852,8 @@
      "type": "double",
      "default": "",
      "desc": "Threshold to be used when scrolling.",
-     "status": "✅",
-     "note": ""
+     "status": "🔁",
+     "note": "default 10 pt for trackpads (waybar: 0)"
     },
     {
      "name": "start-activated",
@@ -5191,8 +5191,8 @@
      "type": "double",
      "default": "",
      "desc": "Threshold to be used when scrolling.",
-     "status": "✅",
-     "note": ""
+     "status": "🔁",
+     "note": "default 10 pt for trackpads (waybar: 0)"
     },
     {
      "name": "tooltip",
@@ -5745,8 +5745,8 @@
      "type": "double",
      "default": "",
      "desc": "Threshold to be used when scrolling.",
-     "status": "✅",
-     "note": ""
+     "status": "🔁",
+     "note": "default 10 pt for trackpads (waybar: 0)"
     },
     {
      "name": "tooltip",
@@ -6378,8 +6378,8 @@
      "type": "double",
      "default": "",
      "desc": "Threshold to be used when scrolling.",
-     "status": "✅",
-     "note": ""
+     "status": "🔁",
+     "note": "default 10 pt for trackpads (waybar: 0)"
     },
     {
      "name": "tooltip",
@@ -6761,8 +6761,8 @@
      "type": "double",
      "default": "",
      "desc": "Threshold to be used when scrolling.",
-     "status": "✅",
-     "note": ""
+     "status": "🔁",
+     "note": "default 10 pt for trackpads (waybar: 0)"
     },
     {
      "name": "state-icons",
@@ -7515,8 +7515,8 @@
      "type": "double",
      "default": "",
      "desc": "Threshold to be used when scrolling.",
-     "status": "✅",
-     "note": ""
+     "status": "🔁",
+     "note": "default 10 pt for trackpads (waybar: 0)"
     },
     {
      "name": "tooltip",
@@ -8578,8 +8578,8 @@
      "type": "double",
      "default": "",
      "desc": "Threshold to be used when scrolling.",
-     "status": "✅",
-     "note": ""
+     "status": "🔁",
+     "note": "default 10 pt for trackpads (waybar: 0)"
     },
     {
      "name": "reverse-scrolling",
@@ -10842,8 +10842,8 @@
      "type": "double",
      "default": "",
      "desc": "Threshold to be used when scrolling.",
-     "status": "✅",
-     "note": ""
+     "status": "🔁",
+     "note": "default 10 pt for trackpads (waybar: 0)"
     },
     {
      "name": "tooltip",
@@ -10962,8 +10962,8 @@
      "type": "double",
      "default": "",
      "desc": "Threshold to be used when scrolling.",
-     "status": "✅",
-     "note": ""
+     "status": "🔁",
+     "note": "default 10 pt for trackpads (waybar: 0)"
     },
     {
      "name": "spacing",
@@ -12803,7 +12803,32 @@
   {
    "item": "`noren msg …`",
    "status": "➕",
-   "note": "socket IPC: version, reload, toggle/show/hide [--bar], set-mode, signal N (ADR-005)"
+   "note": "socket IPC (docs/ipc.md): version, protocol, reload, toggle/show/hide, set-mode, signal N, update [module], set <module> <json>, action, list, state, inspect, subscribe"
+  },
+  {
+   "item": "`noren validate [path] [--strict]`",
+   "status": "➕",
+   "note": "config (with includes) and style diagnostics; exit 1 on errors"
+  },
+  {
+   "item": "`noren print-default-config`, `print-default-style`, `print-schema`",
+   "status": "➕",
+   "note": "bundled defaults and the config's JSON Schema"
+  },
+  {
+   "item": "`noren doctor`",
+   "status": "➕",
+   "note": "what noren sees: files, socket, PATH for commands, login item, displays"
+  },
+  {
+   "item": "`noren completions <shell>`",
+   "status": "➕",
+   "note": "bash, zsh, fish, elvish, powershell"
+  },
+  {
+   "item": "`noren login-item enable|disable|status`",
+   "status": "➕",
+   "note": "LaunchAgent with crash restart"
   },
   {
    "item": "`noren --list-modules`",
@@ -12823,9 +12848,9 @@
    "note": "reload (or `on-sigusr2`); same as `noren msg reload`"
   },
   {
-   "item": "SIGINT",
+   "item": "SIGINT, SIGTERM, SIGHUP",
    "status": "✅",
-   "note": "quit"
+   "note": "clean quit: module scripts are killed with their process groups, the socket is removed"
   },
   {
    "item": "SIGRTMIN+N",
@@ -12867,7 +12892,7 @@
   {
    "item": "Hide mode (show while modifier held)",
    "status": "🔁",
-   "note": "global flagsChanged monitor; needs Accessibility"
+   "note": "⌘, polled ten times a second; no Accessibility permission"
   },
   {
    "item": "Layer-shell exclusive zone",
@@ -12877,7 +12902,42 @@
   {
    "item": "GTK tooltips",
    "status": "🔁",
-   "note": "native tooltip panel styled from `tooltip` CSS nodes"
+   "note": "a click-through panel with GTK's `tooltip > box > label` nodes; 500 ms hover delay (60 ms while browsing), live updates, multi-line"
+  },
+  {
+   "item": "Scroll events",
+   "status": "🔁",
+   "note": "wheel notches are steps; trackpad deltas accumulate to `smooth-scrolling-threshold`, which defaults to 10 pt (waybar's 0 would fire on every trackpad event)"
+  },
+  {
+   "item": "Mouse buttons",
+   "status": "✅",
+   "note": "left/middle/right/back/forward, double and triple clicks, `-release` variants"
+  },
+  {
+   "item": "Commands (`on-click`, `exec`, …)",
+   "status": "🔁",
+   "note": "`sh -c` with the login shell's environment (launchd's PATH lacks Homebrew), each in its own process group"
+  },
+  {
+   "item": "`$WAYBAR_OUTPUT_NAME` in scripts",
+   "status": "🔁",
+   "note": "makiwm's output name when makiwm runs, else `eDP-1` / `DP-n`; `$NOREN_OUTPUT` is the display name"
+  },
+  {
+   "item": "CSS `transition` / `@keyframes`",
+   "status": "🔁",
+   "note": "colors, opacity and box lengths interpolate; other properties switch halfway; Reduce Motion skips transitions"
+  },
+  {
+   "item": "`-gtk-icontheme(\"name\")`",
+   "status": "🔁",
+   "note": "common freedesktop icon names map to SF Symbols"
+  },
+  {
+   "item": "Invalid config on reload",
+   "status": "➕",
+   "note": "the last good config stays and an error strip (`label#noren-error.error`) shows the message"
   },
   {
    "item": "GTK menus (`menu-file`)",
@@ -12888,6 +12948,21 @@
    "item": "Cursor shapes (`cursor` option)",
    "status": "🔁",
    "note": "NSCursor equivalents for the cursor-shape-v1 names; unknown names → arrow"
+  },
+  {
+   "item": "fmt format strings (`{name:>3}`, `{used:0.1f}`, `{:{w}}`)",
+   "status": "✅",
+   "note": "fmt/std::format fill, align, sign, `#`, `0`, width, precision and types; fmt's column widths and float output"
+  },
+  {
+   "item": "chrono specs (`{:%H:%M}`, `{:L%A}`)",
+   "status": "✅",
+   "note": "chrono strftime; `L` uses the `locale` option; `%E`/`%O` modifiers are ignored; glibc `%-d` padding flags are accepted"
+  },
+  {
+   "item": "Invalid format string or missing argument",
+   "status": "🔁",
+   "note": "waybar throws; noren shows the format string as text and logs once"
   },
   {
    "item": "Pango markup in formats",
@@ -12952,6 +13027,26 @@
    "note": "tracking areas"
   },
   {
+   "item": ":active",
+   "status": "✅",
+   "note": "while a button is held on a module"
+  },
+  {
+   "item": "scale, contents, trough, highlight, slider (`…/slider` modules)",
+   "status": "✅",
+   "note": "GTK's scale nodes; drag and scroll change the value"
+  },
+  {
+   "item": "revealer.drawer, .drawer-child",
+   "status": "✅",
+   "note": "drawer groups slide open over `transition-duration`"
+  },
+  {
+   "item": "label#noren-error.error",
+   "status": "➕",
+   "note": "the config error strip"
+  },
+  {
    "item": "tooltip, tooltip label",
    "status": "🔁",
    "note": "native tooltip panel honors these nodes"
@@ -12967,9 +13062,9 @@
    "note": ""
   },
   {
-   "item": ".drawer, .drawer-leader, .expanded, .empty (groups)",
+   "item": ".expanded, .empty (groups)",
    "status": "✅",
-   "note": "Core Animation transitions"
+   "note": "`.drawer-leader` doesn't exist: with `hide-leader-when-expanded` the leader is hidden instead of wrapped"
   }
  ],
  "extensions": [
@@ -13074,6 +13169,21 @@
    "note": "alias of `#waybar`: `window#noren` matches the bar window"
   },
   {
+   "item": "CSS image sources `sf:<symbol>`, `app:<bundle id or path>`",
+   "status": "➕",
+   "note": "SF Symbols tinted with `color`, application icons; SVG files render at the display scale"
+  },
+  {
+   "item": "bar: `autohide`",
+   "status": "➕",
+   "note": "hidden until the pointer touches the bar's screen edge (150 ms to show, 600 ms to hide)"
+  },
+  {
+   "item": "transparent gaps",
+   "status": "➕",
+   "note": "with a transparent window and main box, clicks between modules go to the windows below"
+  },
+  {
    "item": "CSS `@media (prefers-color-scheme: dark|light)`",
    "status": "➕",
    "note": "follows the system appearance live, alongside style-dark.css / style-light.css"
@@ -13085,9 +13195,9 @@
   }
  ],
  "counts": {
-  "✅": 810,
-  "🔁": 314,
-  "➕": 24,
-  "❌": 642
+  "✅": 796,
+  "🔁": 339,
+  "➕": 34,
+  "❌": 643
  }
 }

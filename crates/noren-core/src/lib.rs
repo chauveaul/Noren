@@ -9,5 +9,6 @@ pub mod geometry;
 pub mod layout;
 pub mod module;
 pub mod output;
+pub mod visibility;
 
-pub use module::{ModuleGroup, ModuleInfo};
+pub use module::{ModuleGroup, ModuleInfo, ModuleRef};

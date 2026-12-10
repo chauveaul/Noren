@@ -6,7 +6,7 @@ Legend: ✅ same behavior · 🔁 macOS substitute · ➕ noren extension · ❌
 
 This matrix is the definition of done for 1.0: every ✅ and 🔁 row works, every ❌ row is documented.
 
-**1790 rows:** 810 ✅ · 314 🔁 · 24 ➕ · 642 ❌ (70 module pages, 1139 module options, 39 bar options).
+**1812 rows:** 796 ✅ · 339 🔁 · 34 ➕ · 643 ❌ (70 module pages, 1139 module options, 39 bar options).
 
 ## Bar options (waybar(5))
 
@@ -28,22 +28,22 @@ This matrix is the definition of done for 1.0: every ✅ and 🔁 row works, eve
 | `no-center` | bool | false | ✅ | deprecated in waybar; accepted |
 | `spacing` | integer |  | ✅ |  |
 | `name` | string |  | ✅ | added as a class on `window#waybar` |
-| `mode` | string |  | 🔁 | `dock`, `overlay`, `invisible` as in waybar; `hide` shows the bar while `modifier-reset`'s key is held (global flagsChanged monitor, needs Accessibility) |
+| `mode` | string |  | 🔁 | `dock`, `overlay`, `invisible` as in waybar; `hide` shows the bar on top while ⌘ is held (polled, no Accessibility permission); also `noren msg set-mode` |
 | `start_hidden` | bool | *false* | ✅ |  |
-| `modifier-reset` | string | *press* | 🔁 | see `mode` |
+| `modifier-reset` | string | *press* | 🔁 | `press` (default); `release` keeps the bar while the pointer is on it after ⌘ is released |
 | `exclusive` | bool | *true* | 🔁 | no layer-shell exclusive zone: overlay mode needs none; otherwise the makiwm handshake / yabai / AeroSpace recipes (docs/spikes/screen-space.md) |
 | `fixed-center` | bool | *true* | ✅ |  |
 | `passthrough` | bool | *false* | ✅ | NSWindow.ignoresMouseEvents |
 | `ipc` | bool | false | ❌ | sway's bar IPC (`bar_id`): replaced by `noren msg show\|hide\|toggle\|set-mode --bar <id>` |
 | `id` | string |  | ✅ | also the target of `noren msg … --bar` |
 | `include` | string\|array |  | ✅ |  |
-| `reload_style_on_change` | bool | *false* | ✅ | FSEvents watch |
+| `reload_style_on_change` | bool | *false* | ✅ | watches config, includes, style and `@import`s (mtime polling, rename-safe); without it changes apply on `noren msg reload` / SIGUSR2 |
 | `on-sigusr1` | string | *toggle* | ✅ | signals work on macOS; `noren msg` is the preferred interface |
 | `on-sigusr2` | string | *reload* | ✅ |  |
 | `blur` | bool | false | 🔁 | NSVisualEffectView behind the bar (docs/spikes/render.md); compositor blur rules don't exist |
 | `transition-duration` | integer | 500 | ✅ | group/drawer option |
 | `children-class` | string | "drawer-child" | ✅ | group/drawer option |
-| `always-visible-class` | string | "" | ✅ | group/drawer option |
+| `always-visible-class` | string | "" | ❌ | not yet: children with this class don't leave the drawer |
 | `reveal-delay` | integer | 0 | ✅ | group/drawer option |
 | `click-to-reveal` | bool | false | ✅ | group/drawer option |
 | `start-expanded` | bool | false | ✅ | group/drawer option |
@@ -62,7 +62,12 @@ This matrix is the definition of done for 1.0: every ✅ and 🔁 row works, eve
 | -b, --bar <id> | ✅ |  |
 | -v, --version | ✅ | `-V` is also accepted |
 | -h, --help | ✅ |  |
-| `noren msg …` | ➕ | socket IPC: version, reload, toggle/show/hide [--bar], set-mode, signal N (ADR-005) |
+| `noren msg …` | ➕ | socket IPC (docs/ipc.md): version, protocol, reload, toggle/show/hide, set-mode, signal N, update [module], set <module> <json>, action, list, state, inspect, subscribe |
+| `noren validate [path] [--strict]` | ➕ | config (with includes) and style diagnostics; exit 1 on errors |
+| `noren print-default-config`, `print-default-style`, `print-schema` | ➕ | bundled defaults and the config's JSON Schema |
+| `noren doctor` | ➕ | what noren sees: files, socket, PATH for commands, login item, displays |
+| `noren completions <shell>` | ➕ | bash, zsh, fish, elvish, powershell |
+| `noren login-item enable|disable|status` | ➕ | LaunchAgent with crash restart |
 | `noren --list-modules` | ➕ | module types compiled into this build |
 
 ## Signals
@@ -71,7 +76,7 @@ This matrix is the definition of done for 1.0: every ✅ and 🔁 row works, eve
 |---|---|---|
 | SIGUSR1 | ✅ | toggle visibility (or `on-sigusr1`); same as `noren msg toggle` |
 | SIGUSR2 | ✅ | reload (or `on-sigusr2`); same as `noren msg reload` |
-| SIGINT | ✅ | quit |
+| SIGINT, SIGTERM, SIGHUP | ✅ | clean quit: module scripts are killed with their process groups, the socket is removed |
 | SIGRTMIN+N | ❌ | macOS has no real-time signals. Use `noren msg signal N`; `custom` modules keep their `signal` option |
 | SIGCHLD | ✅ | child reaping for `exec` scripts |
 
@@ -84,11 +89,21 @@ This matrix is the definition of done for 1.0: every ✅ and 🔁 row works, eve
 | Reload (config + style) without restart | ✅ |  |
 | `style-light.css` / `style-dark.css` by system appearance | ✅ | NSApp.effectiveAppearance KVO |
 | `@import` in style.css | ✅ |  |
-| Hide mode (show while modifier held) | 🔁 | global flagsChanged monitor; needs Accessibility |
+| Hide mode (show while modifier held) | 🔁 | ⌘, polled ten times a second; no Accessibility permission |
 | Layer-shell exclusive zone | 🔁 | see `exclusive` |
-| GTK tooltips | 🔁 | native tooltip panel styled from `tooltip` CSS nodes |
+| GTK tooltips | 🔁 | a click-through panel with GTK's `tooltip > box > label` nodes; 500 ms hover delay (60 ms while browsing), live updates, multi-line |
+| Scroll events | 🔁 | wheel notches are steps; trackpad deltas accumulate to `smooth-scrolling-threshold`, which defaults to 10 pt (waybar's 0 would fire on every trackpad event) |
+| Mouse buttons | ✅ | left/middle/right/back/forward, double and triple clicks, `-release` variants |
+| Commands (`on-click`, `exec`, …) | 🔁 | `sh -c` with the login shell's environment (launchd's PATH lacks Homebrew), each in its own process group |
+| `$WAYBAR_OUTPUT_NAME` in scripts | 🔁 | makiwm's output name when makiwm runs, else `eDP-1` / `DP-n`; `$NOREN_OUTPUT` is the display name |
+| CSS `transition` / `@keyframes` | 🔁 | colors, opacity and box lengths interpolate; other properties switch halfway; Reduce Motion skips transitions |
+| `-gtk-icontheme("name")` | 🔁 | common freedesktop icon names map to SF Symbols |
+| Invalid config on reload | ➕ | the last good config stays and an error strip (`label#noren-error.error`) shows the message |
 | GTK menus (`menu-file`) | 🔁 | NSMenu built from the GtkBuilder XML subset |
 | Cursor shapes (`cursor` option) | 🔁 | NSCursor equivalents for the cursor-shape-v1 names; unknown names → arrow |
+| fmt format strings (`{name:>3}`, `{used:0.1f}`, `{:{w}}`) | ✅ | fmt/std::format fill, align, sign, `#`, `0`, width, precision and types; fmt's column widths and float output |
+| chrono specs (`{:%H:%M}`, `{:L%A}`) | ✅ | chrono strftime; `L` uses the `locale` option; `%E`/`%O` modifiers are ignored; glibc `%-d` padding flags are accepted |
+| Invalid format string or missing argument | 🔁 | waybar throws; noren shows the format string as text and logs once |
 | Pango markup in formats | 🔁 | subset: span attributes (foreground, background, font_*, weight, style, size, rise, underline, strikethrough, alpha), b/i/u/s/tt/big/small/sub/sup |
 
 ## Bar-level CSS nodes
@@ -106,10 +121,14 @@ This matrix is the definition of done for 1.0: every ✅ and 🔁 row works, eve
 | `.module` | ✅ | on every module label |
 | `#<module> / #<module>.<instance>` | ✅ | `clock#utc` → `#clock.utc` |
 | `:hover` | ✅ | tracking areas |
+| `:active` | ✅ | while a button is held on a module |
+| `scale, contents, trough, highlight, slider (`…/slider` modules)` | ✅ | GTK's scale nodes; drag and scroll change the value |
+| `revealer.drawer, .drawer-child` | ✅ | drawer groups slide open over `transition-duration` |
+| `label#noren-error.error` | ➕ | the config error strip |
 | `tooltip, tooltip label` | 🔁 | native tooltip panel honors these nodes |
 | `menu, menuitem` | 🔁 | NSMenu can't be fully styled: only font and color carry over |
 | `#<group-name> (group/<name>)` | ✅ |  |
-| `.drawer, .drawer-leader, .expanded, .empty (groups)` | ✅ | Core Animation transitions |
+| `.expanded, .empty (groups)` | ✅ | `.drawer-leader` doesn't exist: with `hide-leader-when-expanded` the leader is hidden instead of wrapped |
 
 ## Modules
 
@@ -215,7 +234,7 @@ Not modules any more: `wlr/workspaces` (removed upstream, use `ext/workspaces`).
 | `on-update` | string |  | ✅ |  |
 | `on-scroll-up` | string |  | ✅ |  |
 | `on-scroll-down` | string |  | ✅ |  |
-| `smooth-scrolling-threshold` | double |  | ✅ |  |
+| `smooth-scrolling-threshold` | double |  | 🔁 | default 10 pt for trackpads (waybar: 0) |
 | `reverse-scrolling` | bool | false | ✅ |  |
 | `reverse-mouse-scrolling` | bool | false | ✅ |  |
 | `scroll-step` | float | 1.0 | ✅ |  |
@@ -275,7 +294,7 @@ CSS: `#backlight` (✅)
 | `on-scroll-up` | string |  | ✅ |  |
 | `weighted-average` |  |  | ✅ |  |
 | `on-scroll-down` | string |  | ✅ |  |
-| `smooth-scrolling-threshold` | double |  | ✅ |  |
+| `smooth-scrolling-threshold` | double |  | 🔁 | default 10 pt for trackpads (waybar: 0) |
 | `tooltip` | bool | true | ✅ |  |
 | `tooltip-format` | string | {timeTo} | ✅ |  |
 | `bat-compatibility` | bool | false | 🔁 |  |
@@ -317,7 +336,7 @@ CSS: `#battery`, `#battery.<status>`, `#battery.<state>`, `#battery.<status>.<st
 | `on-click-right` | string |  | ✅ |  |
 | `on-scroll-up` | string |  | ✅ |  |
 | `on-scroll-down` | string |  | ✅ |  |
-| `smooth-scrolling-threshold` | double |  | ✅ |  |
+| `smooth-scrolling-threshold` | double |  | 🔁 | default 10 pt for trackpads (waybar: 0) |
 | `tooltip` | bool | *true* | ✅ |  |
 | `tooltip-format` | string |  | ✅ |  |
 | `tooltip-format-disabled` | string |  | ✅ |  |
@@ -411,7 +430,7 @@ CSS: `#bluetooth`, `#bluetooth.disabled`, `#bluetooth.off`, `#bluetooth.on`, `#b
 | `on-click-right` | string |  | ✅ |  |
 | `on-scroll-up` | string |  | ✅ |  |
 | `on-scroll-down` | string |  | ✅ |  |
-| `smooth-scrolling-threshold` | double |  | ✅ |  |
+| `smooth-scrolling-threshold` | double |  | 🔁 | default 10 pt for trackpads (waybar: 0) |
 | `tooltip` | bool | true | ✅ |  |
 | `tooltip-format` | string | same as format | ✅ |  |
 | `menu` | string |  | ✅ |  |
@@ -459,7 +478,7 @@ CSS: `#clock` (✅)
 | `on-update` | string |  | ✅ |  |
 | `on-scroll-up` | string |  | ✅ |  |
 | `on-scroll-down` | string |  | ✅ |  |
-| `smooth-scrolling-threshold` | double |  | ✅ |  |
+| `smooth-scrolling-threshold` | double |  | 🔁 | default 10 pt for trackpads (waybar: 0) |
 | `tooltip` | bool | true | ✅ |  |
 | `tooltip-format` | string |  | ✅ |  |
 | `format-<state>` | string |  | ✅ |  |
@@ -488,7 +507,7 @@ CSS: `#cpu` (✅)
 | `on-update` | string |  | ✅ |  |
 | `on-scroll-up` | string |  | ✅ |  |
 | `on-scroll-down` | string |  | ✅ |  |
-| `smooth-scrolling-threshold` | double |  | ✅ |  |
+| `smooth-scrolling-threshold` | double |  | 🔁 | default 10 pt for trackpads (waybar: 0) |
 | `tooltip` | bool | true | ✅ |  |
 | `expand` | bool | false | ✅ |  |
 
@@ -500,7 +519,7 @@ CSS: `#cpu_graph`, `.cpu-intensive`, `.cpu-high`, `.cpu-moderate` (✅)
 
 | Option | Type | Default | Status | Notes |
 |---|---|---|---|---|
-| `exec` | string |  | ✅ |  |
+| `exec` | string |  | 🔁 | `sh -c` with the login shell's environment; `$WAYBAR_OUTPUT_NAME` per output |
 | `exec-if` | string |  | ✅ |  |
 | `hide-empty-text` | bool |  | ✅ |  |
 | `exec-on-event` | bool | true | ✅ |  |
@@ -521,7 +540,7 @@ CSS: `#cpu_graph`, `.cpu-intensive`, `.cpu-high`, `.cpu-moderate` (✅)
 | `on-update` | string |  | ✅ |  |
 | `on-scroll-up` | string |  | ✅ |  |
 | `on-scroll-down` | string |  | ✅ |  |
-| `smooth-scrolling-threshold` | double |  | ✅ |  |
+| `smooth-scrolling-threshold` | double |  | 🔁 | default 10 pt for trackpads (waybar: 0) |
 | `tooltip` | bool | true | ✅ |  |
 | `tooltip-format` | string |  | ✅ |  |
 | `escape` | bool | false | ✅ |  |
@@ -559,7 +578,7 @@ CSS: `#custom-<name>`, `#custom-<name>.<class>`, `<class>* can be set by the scr
 | `on-update` | string |  | ✅ |  |
 | `on-scroll-up` | string |  | ✅ |  |
 | `on-scroll-down` | string |  | ✅ |  |
-| `smooth-scrolling-threshold` | double |  | ✅ |  |
+| `smooth-scrolling-threshold` | double |  | 🔁 | default 10 pt for trackpads (waybar: 0) |
 | `tooltip` | bool | true | ✅ |  |
 | `tooltip-format` | string |  | ✅ |  |
 | `escape` | bool | false | ✅ |  |
@@ -596,7 +615,7 @@ CSS: `#custom-graph-<name>`, `#custom-graph-<name>.<class>`, `<class>* can be se
 | `paths` | array | ["/"] | 🔁 |  |
 | `header` | string | "" | 🔁 |  |
 | `separator` | string | " " | 🔁 |  |
-| `smooth-scrolling-threshold` | double |  | ✅ |  |
+| `smooth-scrolling-threshold` | double |  | 🔁 | default 10 pt for trackpads (waybar: 0) |
 | `tooltip` | bool | true | ✅ |  |
 | `tooltip-format` | string | "{used} used out of {total} on {path} ({ | ✅ |  |
 | `unit` | string |  | 🔁 |  |
@@ -861,7 +880,7 @@ CSS: `#workspaces`, `#workspaces button`, `#workspaces button.active`, `#workspa
 | `on-update` | string |  | ✅ |  |
 | `on-scroll-up` | string |  | ✅ |  |
 | `on-scroll-down` | string |  | ✅ |  |
-| `smooth-scrolling-threshold` | double |  | ✅ |  |
+| `smooth-scrolling-threshold` | double |  | 🔁 | default 10 pt for trackpads (waybar: 0) |
 | `start-activated` | bool | *false* | 🔁 |  |
 | `timeout` | double |  | 🔁 |  |
 | `timeout-step` | double | 10 | 🔁 |  |
@@ -915,7 +934,7 @@ CSS: `#image`, `#image* button.*marker` (✅)
 | `on-update` | string |  | ✅ |  |
 | `on-scroll-up` | string |  | ✅ |  |
 | `on-scroll-down` | string |  | ✅ |  |
-| `smooth-scrolling-threshold` | double |  | ✅ |  |
+| `smooth-scrolling-threshold` | double |  | 🔁 | default 10 pt for trackpads (waybar: 0) |
 | `tooltip` | bool | true | ✅ |  |
 | `menu` | string |  | ✅ |  |
 | `menu-file` | string |  | ✅ |  |
@@ -998,7 +1017,7 @@ CSS: `#keyboard-state`, `#keyboard-state label`, `#keyboard-state label.locked`,
 | `on-update` | string |  | ✅ |  |
 | `on-scroll-up` | string |  | ✅ |  |
 | `on-scroll-down` | string |  | ✅ |  |
-| `smooth-scrolling-threshold` | double |  | ✅ |  |
+| `smooth-scrolling-threshold` | double |  | 🔁 | default 10 pt for trackpads (waybar: 0) |
 | `tooltip` | bool | true | ✅ |  |
 | `tooltip-format` | string | Load 1: {load1}\\nLoad 5: {load5}\\nLoad | ✅ |  |
 | `menu` | string |  | ✅ |  |
@@ -1117,7 +1136,7 @@ CSS: `#workspaces button` (❌)
 | `on-update` | string |  | ✅ |  |
 | `on-scroll-up` | string |  | ✅ |  |
 | `on-scroll-down` | string |  | ✅ |  |
-| `smooth-scrolling-threshold` | double |  | ✅ |  |
+| `smooth-scrolling-threshold` | double |  | 🔁 | default 10 pt for trackpads (waybar: 0) |
 | `tooltip` | bool | true | ✅ |  |
 | `tooltip-format` | string | {used:0.1f}GiB used | ✅ |  |
 | `menu` | string |  | ✅ |  |
@@ -1170,7 +1189,7 @@ CSS: `#memory` (✅)
 | `on-update` | string |  | ✅ |  |
 | `on-scroll-up` | string |  | ✅ |  |
 | `on-scroll-down` | string |  | ✅ |  |
-| `smooth-scrolling-threshold` | double |  | ✅ |  |
+| `smooth-scrolling-threshold` | double |  | 🔁 | default 10 pt for trackpads (waybar: 0) |
 | `state-icons` | object | {} | ✅ |  |
 | `consume-icons` | object | {} | ✅ |  |
 | `random-icons` | object | {} | ✅ |  |
@@ -1256,7 +1275,7 @@ CSS: `#mpris`, `#mpris.${status}`, `#mpris.${player}` (✅)
 | `on-update` | string |  | ✅ |  |
 | `on-scroll-up` | string |  | ✅ |  |
 | `on-scroll-down` | string |  | ✅ |  |
-| `smooth-scrolling-threshold` | double |  | ✅ |  |
+| `smooth-scrolling-threshold` | double |  | 🔁 | default 10 pt for trackpads (waybar: 0) |
 | `tooltip` | bool | *true* | ✅ |  |
 | `tooltip-format` | string |  | ✅ |  |
 | `tooltip-format-ethernet` | string |  | ✅ |  |
@@ -1402,7 +1421,7 @@ CSS: `#privacy`, `#privacy-item`, `#privacy-item.screenshare`, `#privacy-item.au
 | `on-update` | string |  | ✅ |  |
 | `on-scroll-up` | string |  | ✅ |  |
 | `on-scroll-down` | string |  | ✅ |  |
-| `smooth-scrolling-threshold` | double |  | ✅ |  |
+| `smooth-scrolling-threshold` | double |  | 🔁 | default 10 pt for trackpads (waybar: 0) |
 | `reverse-scrolling` | bool |  | ✅ |  |
 | `reverse-mouse-scrolling` | bool |  | ✅ |  |
 | `tooltip` | bool | true | ✅ |  |
@@ -1757,7 +1776,7 @@ CSS: `#systemd-failed-units`, `#systemd-failed-units.ok`, `#systemd-failed-units
 | `on-update` | string |  | ✅ |  |
 | `on-scroll-up` | string |  | ✅ |  |
 | `on-scroll-down` | string |  | ✅ |  |
-| `smooth-scrolling-threshold` | double |  | ✅ |  |
+| `smooth-scrolling-threshold` | double |  | 🔁 | default 10 pt for trackpads (waybar: 0) |
 | `tooltip` | bool | true | ✅ |  |
 | `menu` | string |  | ✅ |  |
 | `menu-file` | string |  | ✅ |  |
@@ -1777,7 +1796,7 @@ CSS: `#temperature`, `#temperature.warning`, `#temperature.critical` (✅)
 | `icon-size` | integer |  | ✅ | icons are scaled from ScreenCaptureKit captures |
 | `show-passive-items` | bool | false | ❌ | status items have no passive state on macOS |
 | `tooltip` |  |  | ✅ |  |
-| `smooth-scrolling-threshold` | double |  | ✅ |  |
+| `smooth-scrolling-threshold` | double |  | 🔁 | default 10 pt for trackpads (waybar: 0) |
 | `spacing` | integer |  | ✅ |  |
 | `reverse-direction` | bool |  | ✅ |  |
 | `on-update` | string |  | ✅ |  |
@@ -2065,6 +2084,9 @@ CSS: `#wwan` (❌)
 | CSS `-noren-corner-curve: continuous` | squircle corners (`CALayer.cornerCurve`) |
 | CSS `-noren-cursor` | pointer shape over a node (plain `cursor` stays ignored, as in GTK) |
 | CSS `#noren` | alias of `#waybar`: `window#noren` matches the bar window |
+| CSS image sources `sf:<symbol>`, `app:<bundle id or path>` | SF Symbols tinted with `color`, application icons; SVG files render at the display scale |
+| bar: `autohide` | hidden until the pointer touches the bar's screen edge (150 ms to show, 600 ms to hide) |
+| transparent gaps | with a transparent window and main box, clicks between modules go to the windows below |
 | CSS `@media (prefers-color-scheme: dark|light)` | follows the system appearance live, alongside style-dark.css / style-light.css |
 | CSS `@noren-display "<glob>" { … }` | rules for one display, case-insensitive `*`/`?` match on its name (css-nodes.md) |
 

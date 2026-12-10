@@ -1,0 +1,65 @@
+// noren's default config. Copy it to ~/.config/noren/config.jsonc to change it
+// (`noren print-default-config > ~/.config/noren/config.jsonc`).
+// Every key is waybar's: see waybar(5) and the module man pages, and docs/parity.md for what
+// differs on macOS.
+{
+    "layer": "top",
+    "position": "top",
+    "height": 30,
+    "spacing": 6,
+    // Share the top strip with the macOS menu bar: overlay when it auto-hides, below otherwise.
+    "menubar": "auto",
+    // Leave room for notch overlays on MacBooks with a camera housing.
+    "notch-margin": 80,
+    // Apply edits to this file and style.css as soon as they're saved.
+    "reload_style_on_change": true,
+
+    "modules-left": ["niri/workspaces", "niri/window"],
+    "modules-center": ["clock"],
+    "modules-right": ["mpris", "pulseaudio", "network", "cpu", "memory", "battery", "tray"],
+
+    "niri/window": {
+        "max-length": 48
+    },
+    "clock": {
+        "format": "{:%a %d %b  %H:%M}",
+        "format-alt": "{:%Y-%m-%d %H:%M:%S}",
+        "interval": 1,
+        "tooltip-format": "<tt>{calendar}</tt>"
+    },
+    "mpris": {
+        "format": "{status_icon} {dynamic}",
+        "max-length": 40,
+        "status-icons": { "playing": "▶", "paused": "⏸" }
+    },
+    "pulseaudio": {
+        "format": "{icon} {volume}%",
+        "format-muted": "󰝟 muted",
+        "format-icons": { "default": ["󰕿", "󰖀", "󰕾"] },
+        "on-click": "open 'x-apple.systempreferences:com.apple.Sound-Settings.extension'"
+    },
+    "network": {
+        "format-wifi": "󰖩 {essid}",
+        "format-ethernet": "󰈀 {ifname}",
+        "format-disconnected": "󰖪 offline",
+        "tooltip-format": "{ifname}: {ipaddr}/{cidr}"
+    },
+    "cpu": {
+        "format": "󰻠 {usage}%",
+        "interval": 2,
+        "states": { "warning": 70, "critical": 90 }
+    },
+    "memory": {
+        "format": "󰍛 {percentage}%",
+        "interval": 5
+    },
+    "battery": {
+        "format": "{icon} {capacity}%",
+        "format-charging": "󰂄 {capacity}%",
+        "format-icons": ["󰁺", "󰁼", "󰁾", "󰂀", "󰁹"],
+        "states": { "warning": 25, "critical": 10 }
+    },
+    "tray": {
+        "spacing": 8
+    }
+}

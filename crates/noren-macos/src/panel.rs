@@ -10,8 +10,10 @@ use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
 use objc2::{define_class, msg_send, AnyThread, DefinedClass, MainThreadMarker, MainThreadOnly};
 use objc2_app_kit::{
-    NSBackingStoreType, NSColor, NSEvent, NSPanel, NSResponder, NSTrackingArea,
-    NSTrackingAreaOptions, NSView, NSWindow, NSWindowCollectionBehavior, NSWindowStyleMask,
+    NSAutoresizingMaskOptions, NSBackingStoreType, NSColor, NSEvent, NSPanel, NSResponder,
+    NSTrackingArea, NSTrackingAreaOptions, NSView, NSVisualEffectBlendingMode,
+    NSVisualEffectMaterial, NSVisualEffectState, NSVisualEffectView, NSWindow,
+    NSWindowCollectionBehavior, NSWindowOrderingMode, NSWindowStyleMask,
 };
 use objc2_core_graphics::{CGWindowLevelForKey, CGWindowLevelKey};
 use objc2_foundation::{NSObject, NSPoint, NSRect, NSSize};
@@ -59,16 +61,24 @@ pub enum PointerEvent {
         y: f64,
     },
     Exited,
-    /// `button`: 0 left, 1 right, 2 middle, 3+ extra buttons.
+    /// The pointer moved with the left button held.
+    Dragged {
+        x: f64,
+        y: f64,
+    },
+    /// `button`: 0 left, 1 right, 2 middle, 3+ extra buttons. `clicks`: 1, 2 for a double
+    /// click, 3 for a triple.
     Down {
         x: f64,
         y: f64,
         button: isize,
+        clicks: isize,
     },
     Up {
         x: f64,
         y: f64,
         button: isize,
+        clicks: isize,
     },
     Scroll {
         x: f64,
@@ -167,6 +177,12 @@ define_class!(
             self.button(event, true);
         }
 
+        #[unsafe(method(mouseDragged:))]
+        fn mouse_dragged(&self, event: &NSEvent) {
+            let (x, y) = self.local(event);
+            self.emit(PointerEvent::Dragged { x, y });
+        }
+
         #[unsafe(method(mouseUp:))]
         fn mouse_up(&self, event: &NSEvent) {
             self.button(event, false);
@@ -226,10 +242,21 @@ impl BarView {
     fn button(&self, event: &NSEvent, down: bool) {
         let (x, y) = self.local(event);
         let button = event.buttonNumber();
+        let clicks = event.clickCount();
         self.emit(if down {
-            PointerEvent::Down { x, y, button }
+            PointerEvent::Down {
+                x,
+                y,
+                button,
+                clicks,
+            }
         } else {
-            PointerEvent::Up { x, y, button }
+            PointerEvent::Up {
+                x,
+                y,
+                button,
+                clicks,
+            }
         });
     }
 
@@ -247,10 +274,36 @@ impl BarView {
     }
 }
 
+/// `-noren-material` names → AppKit materials; plain `-noren-backdrop-blur` uses `menu`,
+/// the menu bar's own look.
+fn material_named(name: Option<&str>) -> NSVisualEffectMaterial {
+    match name.unwrap_or("menu") {
+        "titlebar" => NSVisualEffectMaterial::Titlebar,
+        "selection" => NSVisualEffectMaterial::Selection,
+        "popover" => NSVisualEffectMaterial::Popover,
+        "sidebar" => NSVisualEffectMaterial::Sidebar,
+        "header" | "header-view" => NSVisualEffectMaterial::HeaderView,
+        "sheet" => NSVisualEffectMaterial::Sheet,
+        "window" | "window-background" => NSVisualEffectMaterial::WindowBackground,
+        "hud" | "hud-window" => NSVisualEffectMaterial::HUDWindow,
+        "fullscreen-ui" => NSVisualEffectMaterial::FullScreenUI,
+        "tooltip" => NSVisualEffectMaterial::ToolTip,
+        "content" | "content-background" => NSVisualEffectMaterial::ContentBackground,
+        "under-window" | "under-window-background" => NSVisualEffectMaterial::UnderWindowBackground,
+        "under-page" | "under-page-background" => NSVisualEffectMaterial::UnderPageBackground,
+        _ => NSVisualEffectMaterial::Menu,
+    }
+}
+
 /// One bar's window.
 pub struct BarWindow {
     panel: Retained<BarPanel>,
     view: Retained<BarView>,
+    /// Holds the backdrop effect views under the bar's own view.
+    container: Retained<NSView>,
+    backdrops: RefCell<Vec<Retained<NSVisualEffectView>>>,
+    /// The frame last set, top-left global coordinates.
+    frame: std::cell::Cell<Rect>,
 }
 
 impl BarWindow {
@@ -283,8 +336,23 @@ impl BarWindow {
         // SAFETY: we keep our own strong reference.
         unsafe { panel.setReleasedWhenClosed(false) };
         let view = BarView::new(mtm, rect.size);
-        panel.setContentView(Some(&view));
-        BarWindow { panel, view }
+        // The bar view sits on a container so backdrop views can go underneath it.
+        let container =
+            NSView::initWithFrame(NSView::alloc(mtm), NSRect::new(NSPoint::ZERO, rect.size));
+        container.setAutoresizesSubviews(true);
+        view.setAutoresizingMask(
+            NSAutoresizingMaskOptions::ViewWidthSizable
+                | NSAutoresizingMaskOptions::ViewHeightSizable,
+        );
+        container.addSubview(&view);
+        panel.setContentView(Some(&container));
+        BarWindow {
+            panel,
+            view,
+            container,
+            backdrops: RefCell::new(vec![]),
+            frame: std::cell::Cell::new(frame),
+        }
     }
 
     /// The root layer of the bar's content view; the renderer builds its tree under it.
@@ -292,7 +360,13 @@ impl BarWindow {
         self.view.layer().expect("layer-backed view")
     }
 
+    /// The window's frame, top-left global coordinates.
+    pub fn frame(&self) -> Rect {
+        self.frame.get()
+    }
+
     pub fn set_frame(&self, frame: Rect, primary_height: f64) {
+        self.frame.set(frame);
         let c = frame.to_cocoa(primary_height);
         self.panel.setFrame_display(
             NSRect::new(NSPoint::new(c.x, c.y), NSSize::new(c.w, c.h)),
@@ -315,6 +389,51 @@ impl BarWindow {
 
     pub fn show(&self) {
         self.panel.orderFrontRegardless();
+    }
+
+    /// Blurred, vibrant backdrops behind parts of the bar (NORE-172): one
+    /// `NSVisualEffectView` per entry, at a rect in bar coordinates (top-left origin) with a
+    /// corner radius and a material name (`menu`, `popover`, `hud`, `sidebar`, …).
+    pub fn set_backdrops(&self, backdrops: &[(Rect, f64, Option<String>)]) {
+        let mtm = self.panel.mtm();
+        let mut views = self.backdrops.borrow_mut();
+        while views.len() > backdrops.len() {
+            if let Some(v) = views.pop() {
+                v.removeFromSuperview();
+            }
+        }
+        let h = self.container.frame().size.height;
+        for (i, (r, radius, material)) in backdrops.iter().enumerate() {
+            if views.len() <= i {
+                let v =
+                    NSVisualEffectView::initWithFrame(NSVisualEffectView::alloc(mtm), NSRect::ZERO);
+                v.setBlendingMode(NSVisualEffectBlendingMode::BehindWindow);
+                v.setState(NSVisualEffectState::Active);
+                v.setWantsLayer(true);
+                // Below the bar's view.
+                self.container.addSubview_positioned_relativeTo(
+                    &v,
+                    NSWindowOrderingMode::Below,
+                    Some(&self.view),
+                );
+                views.push(v);
+            }
+            let v = &views[i];
+            v.setMaterial(material_named(material.as_deref()));
+            v.setFrame(NSRect::new(
+                NSPoint::new(r.x, h - r.y - r.h),
+                NSSize::new(r.w, r.h),
+            ));
+            if let Some(l) = v.layer() {
+                l.setCornerRadius(*radius);
+                l.setMasksToBounds(*radius > 0.0);
+            }
+        }
+    }
+
+    /// Window opacity, for show/hide fades (NORE-93).
+    pub fn set_alpha(&self, alpha: f64) {
+        self.panel.setAlphaValue(alpha);
     }
 
     pub fn hide(&self) {

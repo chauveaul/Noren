@@ -33,6 +33,23 @@ Glib::Dispatcher.
 - **Timers:** module intervals are tokio intervals aligned to wall-clock boundaries for `clock`
   (next whole second or minute). There is no global tick.
 
+## Amendment (M2, NORE-212)
+
+- **The hop is the main dispatch queue, not a `CFRunLoopSource`.** `MainSink` keeps the latest
+  `Content` per instance in a mutex-guarded map and an "already scheduled" flag; the first
+  publish after a drain enqueues one block with `dispatch_async(main)`, which drains the whole
+  map. Same coalescing, no run-loop source to manage, and AppKit already services the main
+  queue. If the app is busy (a re-entrant AppKit callback), the block reschedules itself.
+- **Instances, not modules, own tasks.** A task is keyed by (config name, module config, output
+  for per-output modules): a shared module (clock, cpu) runs once for every bar; a reload keeps
+  tasks whose key didn't change. Each task runs under a supervisor that hides the module and
+  restarts it with backoff (1 s doubling to 60 s) if it panics.
+- **Timers** sleep in steps of at most 2 s against the wall clock (tokio's clock stops while
+  the Mac sleeps), so a minute clock is right within a step of waking.
+- **Shared providers:** data several instances need (one battery reader) is a ref-counted
+  producer task with a `watch` channel, started by the first subscriber and stopped with the
+  last (`noren_modules::schedule::subscribe`).
+
 ## Alternatives considered
 
 - **GCD only (`dispatch_async` everywhere).** Fine for the UI hop, but there's no ecosystem for

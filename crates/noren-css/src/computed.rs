@@ -911,6 +911,46 @@ impl Styler {
         style
     }
 
+    /// `base` with `declarations` applied on top (a keyframe's), for animations (NORE-190).
+    pub fn with_declarations(
+        &self,
+        base: &ComputedStyle,
+        parent: Option<&ComputedStyle>,
+        declarations: &[crate::properties::Declaration],
+    ) -> ComputedStyle {
+        let initial = ComputedStyle::initial();
+        let parent_style = parent.unwrap_or(&initial);
+        let scope = Scope {
+            layers: self
+                .sheets
+                .iter()
+                .rev()
+                .map(|(s, _)| &s.defines)
+                .chain(std::iter::once(&self.theme))
+                .collect(),
+        };
+        let cx = ApplyCx {
+            scope: &scope,
+            parent: parent_style,
+            root_font_size: MEDIUM_FONT_SIZE,
+        };
+        let mut style = base.clone();
+        for &p in Prop::ALL {
+            for d in declarations.iter().filter(|d| d.prop == p) {
+                match &d.value {
+                    DeclValue::Value(v) => cx.apply(&mut style, p, v),
+                    DeclValue::Wide(Wide::Inherit) => copy_prop(&mut style, parent_style, p),
+                    DeclValue::Wide(_) => copy_prop(&mut style, &initial, p),
+                }
+            }
+        }
+        // Keep the base's transitions and animations: keyframes don't animate those.
+        style.finish();
+        style.transitions = base.transitions.clone();
+        style.animations = base.animations.clone();
+        style
+    }
+
     /// Restyle every dirty node (parents first), clearing dirty flags. Returns the nodes whose
     /// computed style changed. `styles` is indexed by `NodeId`.
     pub fn restyle(

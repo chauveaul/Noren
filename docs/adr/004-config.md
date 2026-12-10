@@ -36,8 +36,12 @@ keys, never renames (ADR-008 lists them). Unknown keys warn and are ignored.
 The `noren/` directory wins, so a user can fork their waybar config for macOS without touching
 the Linux one. Falling back to `waybar/` means dotfiles shared across machines just work.
 
-**Reload.** FSEvents on the resolved files (and included files). Config changes reload when
-`reload_style_on_change` is set or on `noren msg reload`, as in waybar.
+**Reload.** The resolved config, its includes, the style sheet and its `@import`s are watched
+(mtime polling every 400 ms, which survives editors that save by rename; FSEvents was more
+moving parts for no gain at this file count). Changes apply when `reload_style_on_change` is
+set (the bundled default config sets it) or on `noren msg reload` / SIGUSR2, as in waybar;
+otherwise noren logs once that a reload is pending. A config that fails to parse or validate
+keeps the last good one running and shows an error strip (`label#noren-error.error`).
 
 ## Alternatives considered
 

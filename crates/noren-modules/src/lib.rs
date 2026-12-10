@@ -1,9 +1,23 @@
 //! All noren modules. Each group sits behind a cargo feature (see `Cargo.toml`), so a build
 //! with `--no-default-features --features clock,system` only compiles those modules.
 //!
-//! For now this crate only holds the registry; the modules arrive in M2–M4.
+//! The runtime every module runs on ([`runtime`], [`schedule`], [`exec`]) and the options
+//! label modules share ([`label`]) live here too. Module types without an implementation yet
+//! are still registered, so configs naming them validate; the host shows a placeholder.
+
+pub mod exec;
+pub mod label;
+pub mod niri;
+pub mod runtime;
+pub mod schedule;
+
+#[cfg(feature = "scripting")]
+pub mod custom;
+#[cfg(test)]
+mod template;
 
 use noren_core::ModuleInfo;
+use runtime::Registration;
 
 macro_rules! modules {
     ($($feature:literal => $group:ident: [$($name:literal),* $(,)?]),* $(,)?) => {
@@ -36,15 +50,25 @@ modules! {
 /// Looks up a compiled-in module type by its waybar name. Custom modules (`custom/<name>`) and
 /// CFFI modules (`cffi/<name>`) resolve to their base type.
 pub fn find(name: &str) -> Option<&'static ModuleInfo> {
-    let base = match name.split_once('/') {
-        Some(("custom", _)) => "custom",
-        Some(("cffi", _)) => "cffi",
-        Some(("group", _)) => "group",
-        _ => name,
-    };
-    // `clock#utc`-style instance suffixes share the base module.
-    let base = base.split_once('#').map_or(base, |(b, _)| b);
+    let base = noren_core::ModuleRef::parse(name).base();
     COMPILED.iter().find(|m| m.name == base)
+}
+
+/// The implemented module types.
+const IMPLEMENTED: &[Registration] = &[
+    #[cfg(feature = "scripting")]
+    Registration {
+        kind: "custom",
+        // waybar runs one script per bar, and scripts read `$WAYBAR_OUTPUT_NAME`.
+        instancing: runtime::Instancing::PerOutput,
+        factory: custom::create,
+    },
+];
+
+/// How to run a module reference (`custom/x#y` → the `custom` registration), if implemented.
+pub fn registration(name: &str) -> Option<&'static Registration> {
+    let base = noren_core::ModuleRef::parse(name).base();
+    IMPLEMENTED.iter().find(|r| r.kind == base)
 }
 
 #[cfg(test)]

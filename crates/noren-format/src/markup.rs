@@ -686,6 +686,32 @@ fn parse_alpha(v: &str) -> Result<f32, String> {
     }
 }
 
+/// Splits runs into lines at `\n` (multi-line labels and tooltips, NORE-179). Every line
+/// keeps at least one (possibly empty) run so it keeps its font's height.
+pub fn split_lines(runs: &[Run]) -> Vec<Vec<Run>> {
+    let mut lines: Vec<Vec<Run>> = vec![vec![]];
+    for run in runs {
+        for (i, part) in run.text.split('\n').enumerate() {
+            if i > 0 {
+                lines.push(vec![]);
+            }
+            let line = lines.last_mut().expect("never empty");
+            if !part.is_empty() || line.is_empty() {
+                line.push(Run {
+                    text: part.to_string(),
+                    attrs: run.attrs.clone(),
+                });
+            }
+        }
+    }
+    for line in &mut lines {
+        if line.len() > 1 {
+            line.retain(|r| !r.text.is_empty());
+        }
+    }
+    lines
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -835,5 +861,22 @@ mod tests {
         let deep = "<b>".repeat(100) + "x" + &"</b>".repeat(100);
         assert!(parse(&deep).is_err());
         assert!(parse("<b/>x").is_ok(), "self-closing tags apply to nothing");
+    }
+
+    #[test]
+    fn lines() {
+        let runs = parse("a<b>b\nc</b>\n\nd").unwrap();
+        let lines = split_lines(&runs);
+        let text: Vec<String> = lines
+            .iter()
+            .map(|l| l.iter().map(|r| r.text.as_str()).collect())
+            .collect();
+        assert_eq!(text, ["ab", "c", "", "d"]);
+        assert_eq!(
+            lines[1][0].attrs, runs[1].attrs,
+            "bold carries over the break"
+        );
+        assert_eq!(lines[2].len(), 1, "an empty line keeps a run");
+        assert_eq!(split_lines(&parse("x").unwrap()).len(), 1);
     }
 }

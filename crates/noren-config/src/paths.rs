@@ -75,6 +75,59 @@ pub fn search_paths(env: &ConfigEnv, names: &[&str]) -> Vec<PathBuf> {
     out
 }
 
+/// Environment variable naming the config file, below `-c` and above the search (ADR-004).
+pub const CONFIG_ENV: &str = "NOREN_CONFIG";
+
+/// The style sheet names to try for the current appearance: `style-dark.css` or
+/// `style-light.css` first, then `style.css` (ADR-002).
+pub fn style_names(dark: bool) -> [&'static str; 2] {
+    [
+        if dark {
+            "style-dark.css"
+        } else {
+            "style-light.css"
+        },
+        "style.css",
+    ]
+}
+
+/// The config file: `-c`, then `$NOREN_CONFIG`, then the search paths.
+pub fn resolve_config(
+    cli: Option<&Path>,
+    env: &ConfigEnv,
+    var: &dyn Fn(&str) -> Option<String>,
+    exists: impl Fn(&Path) -> bool,
+) -> Option<PathBuf> {
+    if let Some(p) = cli {
+        return Some(p.to_path_buf());
+    }
+    if let Some(p) = var(CONFIG_ENV).filter(|p| !p.is_empty()) {
+        return Some(PathBuf::from(crate::expand::expand_vars(&p, var)));
+    }
+    find_first(env, CONFIG_NAMES, exists)
+}
+
+/// The style sheet: `-s`, then the config's own directory, then the search paths. In each
+/// directory the appearance-specific sheet comes before `style.css`.
+pub fn resolve_style(
+    cli: Option<&Path>,
+    config: Option<&Path>,
+    env: &ConfigEnv,
+    dark: bool,
+    exists: impl Fn(&Path) -> bool,
+) -> Option<PathBuf> {
+    if let Some(p) = cli {
+        return Some(p.to_path_buf());
+    }
+    let names = style_names(dark);
+    if let Some(dir) = config.and_then(Path::parent) {
+        if let Some(p) = names.iter().map(|n| dir.join(n)).find(|p| exists(p)) {
+            return Some(p);
+        }
+    }
+    find_first(env, &names, exists)
+}
+
 /// The first candidate that exists, if any.
 pub fn find_first(
     env: &ConfigEnv,
@@ -125,6 +178,45 @@ mod tests {
         let paths = search_paths(&e, STYLE_NAMES);
         assert_eq!(paths[0], PathBuf::from("/x/noren/style.css"));
         assert_eq!(paths[2], PathBuf::from("/Users/u/.config/noren/style.css"));
+    }
+
+    #[test]
+    fn config_and_style_resolution() {
+        let none = |_: &str| None;
+        let cfg = resolve_config(
+            None,
+            &env(),
+            &|k: &str| {
+                (k == "NOREN_CONFIG")
+                    .then(|| "~/dots/bar.jsonc".to_string())
+                    .or_else(|| (k == "HOME").then(|| "/Users/u".to_string()))
+            },
+            |_| false,
+        );
+        assert_eq!(cfg, Some(PathBuf::from("/Users/u/dots/bar.jsonc")));
+        let cli = Path::new("/x/c");
+        assert_eq!(
+            resolve_config(Some(cli), &env(), &none, |_| true).as_deref(),
+            Some(cli)
+        );
+        assert_eq!(resolve_config(None, &env(), &none, |_| false), None);
+
+        let dots = Path::new("/d/config");
+        let has = |p: &Path| p == Path::new("/d/style.css") || p.ends_with("noren/style-dark.css");
+        assert_eq!(
+            resolve_style(None, Some(dots), &env(), true, has),
+            Some(PathBuf::from("/d/style.css")),
+            "the config's directory comes first"
+        );
+        assert_eq!(
+            resolve_style(None, None, &env(), true, has),
+            Some(PathBuf::from("/Users/u/.config/noren/style-dark.css"))
+        );
+        assert_eq!(
+            resolve_style(None, None, &env(), false, |p| p
+                .ends_with("waybar/style.css")),
+            Some(PathBuf::from("/Users/u/.config/waybar/style.css"))
+        );
     }
 
     #[test]

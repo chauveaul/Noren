@@ -17,11 +17,9 @@ use noren_css::properties::{BgSize, BorderStyle, BoxArea};
 use noren_css::{NodeId, Rgba, StyleTree};
 use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
-use objc2::AnyThread;
-use objc2_app_kit::NSImage;
 use objc2_core_foundation::{CFRetained, CGAffineTransform, CGPoint, CGRect, CGSize};
 use objc2_core_graphics::{CGColor, CGImage, CGMutablePath};
-use objc2_foundation::{NSArray, NSNumber, NSString};
+use objc2_foundation::{NSArray, NSNumber};
 use objc2_quartz_core::{
     kCACornerCurveContinuous, kCAFillRuleEvenOdd, kCAGradientLayerAxial, kCAGradientLayerRadial,
     kCAGravityCenter, kCAGravityResize, kCAGravityResizeAspect, kCAGravityResizeAspectFill,
@@ -44,7 +42,7 @@ struct NodeLayers {
 pub struct Renderer {
     root: Retained<CALayer>,
     nodes: HashMap<NodeId, NodeLayers>,
-    images: HashMap<PathBuf, Option<CFRetained<CGImage>>>,
+    images: crate::images::Images,
     scale: f64,
     debug_layout: bool,
     /// Base directory for relative `url()`s: the stylesheet's folder.
@@ -74,7 +72,7 @@ impl Renderer {
         Renderer {
             root,
             nodes: HashMap::new(),
-            images: HashMap::new(),
+            images: crate::images::Images::default(),
             scale,
             debug_layout,
             style_dir: None,
@@ -144,6 +142,7 @@ impl Renderer {
             });
             let (w, h) = (rect.w, rect.h);
             layers.base.setHidden(false);
+            layers.base.setMasksToBounds(layout.clips.contains(&node));
             layers.base.setFrame(cg_rect(
                 rect.x - parent_rect.x,
                 rect.y - parent_rect.y,
@@ -177,8 +176,14 @@ impl Renderer {
             if layers.deco_key.as_deref() != Some(&deco_key) {
                 let images = &mut self.images;
                 let dir = self.style_dir.clone();
-                build_deco(&layers.deco, style, w, h, &radii, |url| {
-                    load_image(images, dir.as_deref(), url)
+                build_deco(&layers.deco, style, w, h, &radii, scale, |img| match img {
+                    ComputedImage::Url(url) => {
+                        images.load(dir.as_deref(), url, scale, style.color, style.font_size)
+                    }
+                    ComputedImage::IconTheme(name) => {
+                        images.icon_theme(name, scale, style.color, style.font_size)
+                    }
+                    _ => None,
                 });
                 layers.deco_key = Some(deco_key);
             }
@@ -380,7 +385,8 @@ fn build_deco(
     w: f64,
     h: f64,
     radii: &Radii,
-    mut image: impl FnMut(&str) -> Option<CFRetained<CGImage>>,
+    scale: f64,
+    mut image: impl FnMut(&ComputedImage) -> Option<CFRetained<CGImage>>,
 ) {
     // SAFETY: `sublayers` returns a copy of the array, so removing while iterating is fine.
     if let Some(subs) = unsafe { deco.sublayers() } {
@@ -484,8 +490,8 @@ fn build_deco(
                 );
                 deco.addSublayer(&l);
             }
-            ComputedImage::Url(url) => {
-                if let Some(img) = image(url) {
+            ComputedImage::Url(_) | ComputedImage::IconTheme(_) => {
+                if let Some(img) = image(img) {
                     let l = CALayer::new();
                     g.clip(&l, clip_insets);
                     // SAFETY: a CGImage is a valid `contents` value.
@@ -501,11 +507,11 @@ fn build_deco(
                         }
                     };
                     l.setContentsGravity(gravity);
-                    l.setContentsScale(2.0);
+                    l.setContentsScale(scale);
                     deco.addSublayer(&l);
                 }
             }
-            ComputedImage::None | ComputedImage::IconTheme(_) => {}
+            ComputedImage::None => {}
         }
     }
 
@@ -779,42 +785,4 @@ fn place_text(
         ty: 0.0,
     });
     t.setMasksToBounds(false);
-}
-
-fn load_image(
-    cache: &mut HashMap<PathBuf, Option<CFRetained<CGImage>>>,
-    dir: Option<&std::path::Path>,
-    url: &str,
-) -> Option<CFRetained<CGImage>> {
-    let path = url.strip_prefix("file://").unwrap_or(url);
-    let path = if path.starts_with('~') {
-        std::env::var_os("HOME")
-            .map(|h| PathBuf::from(h).join(path.trim_start_matches("~/")))
-            .unwrap_or_else(|| PathBuf::from(path))
-    } else {
-        let p = PathBuf::from(path);
-        match dir {
-            Some(d) if p.is_relative() => d.join(p),
-            _ => p,
-        }
-    };
-    if let Some(c) = cache.get(&path) {
-        return c.clone();
-    }
-    let img = NSImage::initWithContentsOfFile(
-        NSImage::alloc(),
-        &NSString::from_str(&path.to_string_lossy()),
-    )
-    .and_then(|i| {
-        // SAFETY: null rect/context/hints ask for the best representation.
-        let img =
-            unsafe { i.CGImageForProposedRect_context_hints(std::ptr::null_mut(), None, None) }?;
-        // SAFETY: a valid CGImage; retaining it gives us our own reference.
-        Some(unsafe { CFRetained::retain(std::ptr::NonNull::from(&*img)) })
-    });
-    if img.is_none() {
-        tracing::warn!("background-image: can't load {}", path.display());
-    }
-    cache.insert(path, img.clone());
-    img
 }

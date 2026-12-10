@@ -36,6 +36,11 @@ pub struct NodeProps {
     pub priority: i32,
     /// Label `rotate` (0, 90, 180, 270): 90/270 swap the measured size (NORE-162).
     pub rotate: u16,
+    /// A revealer mid-transition (NORE-191): at most this many points along its own axis,
+    /// clipping its children.
+    pub reveal: Option<f32>,
+    /// Centered on the parent's cross axis instead of stretched (a scale's `contents`).
+    pub center: bool,
 }
 
 impl Default for NodeProps {
@@ -49,6 +54,8 @@ impl Default for NodeProps {
             visible: true,
             priority: 0,
             rotate: 0,
+            reveal: None,
+            center: false,
         }
     }
 }
@@ -108,6 +115,8 @@ pub struct BarLayout {
     pub gap: Option<Rect>,
     /// Measured leaf sizes, for the text-update fast path (NORE-163).
     pub leaf_sizes: HashMap<NodeId, (f32, f32)>,
+    /// Nodes whose children are clipped to their bounds (revealers mid-transition).
+    pub clips: Vec<NodeId>,
 }
 
 impl BarLayout {
@@ -237,6 +246,22 @@ fn taffy_style(i: &Inputs, n: NodeId) -> Style {
         align_items: AlignItems::STRETCH,
         ..Style::default()
     };
+    if let (Some(max), NodeKind::Box { vertical, .. }) = (p.reveal, p.kind) {
+        // Hidden overflow drops the automatic minimum size, so the box can shrink below its
+        // content; the renderer clips what sticks out.
+        st.overflow = taffy::Point {
+            x: taffy::Overflow::Hidden,
+            y: taffy::Overflow::Hidden,
+        };
+        if vertical {
+            st.max_size.height = length(max.max(0.0));
+        } else {
+            st.max_size.width = length(max.max(0.0));
+        }
+    }
+    if p.center {
+        st.align_self = Some(AlignItems::CENTER);
+    }
     if let NodeKind::Box { vertical, spacing } = p.kind {
         st.flex_direction = if vertical {
             FlexDirection::Column
@@ -528,6 +553,12 @@ pub fn layout(
     let v = spec.vertical;
     let mut out = BarLayout {
         rects: vec![None; tree.len()],
+        clips: props
+            .iter()
+            .enumerate()
+            .filter(|(_, p)| p.reveal.is_some())
+            .map(|(n, _)| n)
+            .collect(),
         ..BarLayout::default()
     };
     let mut hidden: Vec<NodeId> = vec![];
@@ -893,6 +924,20 @@ mod tests {
             (500.0 + (430.0 - 60.0) / 2.0, 60.0),
             "centered in its 60 + 370 slot"
         );
+    }
+
+    #[test]
+    fn revealers_clamp_and_clip() {
+        let mut b = bar("", &[("a", 30.0), ("b", 40.0)], &[], &[]);
+        let wb = b.modules["b"];
+        let full = b.run((500.0, 20.0)).rect(wb).unwrap().w;
+        assert_eq!(full, 40.0);
+        b.props[wb].reveal = Some(15.0);
+        let l = b.run((500.0, 20.0));
+        assert_eq!(l.rect(wb).unwrap().w, 15.0);
+        assert_eq!(l.clips, vec![wb]);
+        b.props[wb].reveal = Some(0.0);
+        assert_eq!(b.run((500.0, 20.0)).rect(wb).unwrap().w, 0.0);
     }
 
     #[test]

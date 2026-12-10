@@ -4,34 +4,54 @@
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::SystemTime;
 
-use anyhow::{Context, Result};
 use noren_core::bar::BarModel;
 use noren_core::geometry::{bar_frame, Display};
-use noren_core::layout::{layout, natural_size, BarLayout};
+use noren_core::layout::{layout, natural_size, BarLayout, NodeKind};
 use noren_core::output::{assign_names, configs_for, OutputNames};
-use noren_css::{state, ComputedStyle, NodeId, Styler, Stylesheet};
+use noren_core::visibility::{self, Mode, Visibility};
+use noren_css::{state, ComputedStyle, NodeId, Styler};
 use noren_macos::events::{Observer, SystemEvent};
 use noren_macos::panel::{BarWindow, Layer, PointerEvent};
 use noren_macos::MainThreadMarker;
+use noren_modules::label::click_event;
+use noren_modules::runtime::{Command, Content, InstanceId, OutputInfo, ScrollDir, TooltipContent};
 use noren_render::{Label, Measurer, Renderer, TextEngine};
 use serde_json::Value;
+
+use crate::config::{self, Sources};
+use crate::host::{Host, Want};
 
 thread_local! {
     pub static APP: RefCell<Option<App>> = const { RefCell::new(None) };
 }
 
 /// Run `f` with the app, if it's up and not already borrowed (re-entrant AppKit callbacks are
-/// dropped rather than panicking).
-pub fn with_app(f: impl FnOnce(&mut App)) {
+/// dropped rather than panicking). Returns whether `f` ran.
+pub fn with_app(f: impl FnOnce(&mut App)) -> bool {
     APP.with(|a| {
         if let Ok(mut a) = a.try_borrow_mut() {
             if let Some(app) = a.as_mut() {
-                f(app)
+                f(app);
+                return true;
             }
         }
+        false
     })
+}
+
+/// A module slot bound to a running instance.
+struct Binding {
+    /// Index into the bar's `model.modules`.
+    slot: usize,
+    id: InstanceId,
+    /// The node's classes from the config (`module`, the instance name), which the module's
+    /// own classes are added to.
+    base_classes: Vec<String>,
+    tooltip: Option<TooltipContent>,
+    bar_classes: Vec<String>,
 }
 
 struct Bar {
@@ -44,67 +64,73 @@ struct Bar {
     renderer: Renderer,
     layout: BarLayout,
     hovered: Vec<NodeId>,
+    bindings: Vec<Binding>,
+    window_classes: Vec<String>,
+    /// The node a button is held on (`:active`).
+    pressed: Option<NodeId>,
+    /// Precise-scroll distance not yet turned into steps (NORE-239).
+    scrolled: (f64, f64),
+    /// The config error shown in the bar, if any (NORE-211).
+    error_node: Option<NodeId>,
+    /// `id`, else `name`, else `bar-<n>`: what `--bar` matches.
+    id: String,
+    vis: Visibility,
+    /// Whether the window is (or is fading) on screen.
+    on_screen: bool,
+    /// Bumped per fade, so a newer fade cancels an older one.
+    fade: u64,
+    /// Debounced edge hover for `autohide` (NORE-92).
+    edge: visibility::Hysteresis,
+    /// The bar has transparent areas between modules, which pass clicks through (NORE-62).
+    has_gaps: bool,
+    /// Clicks currently pass through (`passthrough`, or the pointer is over a gap).
+    through: bool,
+    /// The cursor last set over this bar (NORE-243).
+    cursor: Option<String>,
+    /// Per drawer: open, and the transition generation (a newer one cancels older steps).
+    drawers: Vec<(bool, u64)>,
+    animator: crate::animate::Animator,
+    /// A transition or animation is running: relayout on every tick.
+    animating: bool,
+    /// Per slider: its value (0..=1).
+    slider_values: Vec<f64>,
+    /// The slider being dragged.
+    dragging: Option<usize>,
 }
 
 pub struct App {
     mtm: MainThreadMarker,
-    config_path: PathBuf,
+    sources: Sources,
+    config_path: Option<PathBuf>,
+    /// Every config file read: the main one and its includes.
+    config_files: Vec<PathBuf>,
     style_path: Option<PathBuf>,
+    dark: bool,
     config: Value,
     styler: Styler,
     text: TextEngine,
     bars: Vec<Bar>,
+    host: Host,
     _observer: Option<Observer>,
     screens_generation: u64,
     /// Files whose changes trigger a reload, with their last-seen mtimes.
     pub watched: Vec<(PathBuf, Option<SystemTime>)>,
+    /// The last config or style error, shown in an error strip until fixed (NORE-211).
+    error: Option<String>,
+    /// Logged "run noren msg reload" once per change burst.
+    told_reload: bool,
+    /// `subscribe` connections.
+    pub subscribers: Vec<tokio::sync::mpsc::UnboundedSender<noren_ipc::Event>>,
 }
 
 pub fn mtime(p: &Path) -> Option<SystemTime> {
     std::fs::metadata(p).and_then(|m| m.modified()).ok()
 }
 
-fn load_config(path: &Path) -> Result<Value> {
-    let src =
-        std::fs::read_to_string(path).with_context(|| format!("reading {}", path.display()))?;
-    let (v, trailing) = noren_config::jsonc::parse(&src).map_err(|e| {
-        anyhow::anyhow!("{}:{}:{}: {}", path.display(), e.line, e.column, e.message)
-    })?;
-    if trailing {
-        tracing::warn!("{}: ignoring text after the config value", path.display());
-    }
-    Ok(v)
-}
-
-fn load_style(path: Option<&Path>) -> Stylesheet {
-    let Some(path) = path else {
-        tracing::warn!("no style.css found; using the built-in defaults only");
-        return Stylesheet::default();
-    };
-    match Stylesheet::load(path) {
-        Ok(s) => {
-            for d in &s.diagnostics {
-                match d.severity {
-                    noren_css::Severity::Error => tracing::error!("{d}"),
-                    noren_css::Severity::Warning => tracing::warn!("{d}"),
-                    noren_css::Severity::Info => tracing::debug!("{d}"),
-                }
-            }
-            s
-        }
-        Err(e) => {
-            tracing::error!("can't read {}: {e}", path.display());
-            Stylesheet::default()
-        }
-    }
-}
-
-/// A label per module showing its name until modules arrive in M2, with the module's
-/// `min-length`/`max-length`/`align`/`rotate`.
-fn placeholder_labels(model: &BarModel, config: &Value) -> HashMap<NodeId, Label> {
+fn module_labels(model: &BarModel, config: &Value) -> HashMap<NodeId, Label> {
     let mut out = HashMap::new();
     for m in &model.modules {
-        if m.kind.starts_with("group/") {
+        if m.kind.starts_with("group/") || m.kind.ends_with("/slider") {
             continue;
         }
         let c = config.get(&m.name);
@@ -113,10 +139,16 @@ fn placeholder_labels(model: &BarModel, config: &Value) -> HashMap<NodeId, Label
                 .and_then(Value::as_u64)
                 .map(|v| v as usize)
         };
+        // Modules without an implementation yet show their name, so the layout is visible.
+        let implemented = noren_modules::registration(&m.name).is_some();
         out.insert(
             m.node,
             Label {
-                text: m.name.clone(),
+                text: if implemented {
+                    String::new()
+                } else {
+                    m.name.clone()
+                },
                 markup: false,
                 min_length: num("min-length"),
                 max_length: num("max-length"),
@@ -131,39 +163,80 @@ fn placeholder_labels(model: &BarModel, config: &Value) -> HashMap<NodeId, Label
     out
 }
 
+/// GTK button numbers from AppKit's: left, right, middle, back, forward.
+fn gtk_button(appkit: isize) -> u8 {
+    match appkit {
+        0 => 1,
+        1 => 3,
+        2 => 2,
+        3 => 8,
+        4 => 9,
+        n => (n + 1).clamp(0, 255) as u8,
+    }
+}
+
 impl App {
-    pub fn new(
-        mtm: MainThreadMarker,
-        config_path: PathBuf,
-        style_path: Option<PathBuf>,
-    ) -> Result<App> {
-        let config = load_config(&config_path)?;
-        let sheet = load_style(style_path.as_deref());
+    pub fn new(mtm: MainThreadMarker, sources: Sources) -> anyhow::Result<App> {
+        let host = Host::new()?;
+        let dark = noren_macos::theme::scheme(mtm) == noren_css::ColorScheme::Dark;
+        let config_path = sources.config_path();
+        let (config, config_files, error) =
+            match config::load(config_path.as_deref(), sources.bar_filter.as_deref()) {
+                Ok(l) => (l.value, l.files, None),
+                Err(e) => {
+                    // No last good config at startup: run the default and show the error.
+                    tracing::error!("{e}; using the default config");
+                    let l = config::load(None, None).expect("the bundled config parses");
+                    let files = config_path.iter().cloned().collect();
+                    (l.value, files, Some(e.to_string()))
+                }
+            };
+        let style_path = sources.style_path(config_path.as_deref(), dark);
+        tracing::info!(config = ?config_path, style = ?style_path, "resolved files");
+        let sheet = config::load_style(style_path.as_deref());
         let mut styler = Styler::new(sheet, noren_macos::theme::scheme(mtm));
         styler.theme = noren_macos::theme::theme_colors(mtm);
         let mut app = App {
             mtm,
+            sources,
             config_path,
+            config_files,
             style_path,
+            dark,
             config,
             styler,
             text: TextEngine::new(mtm),
             bars: vec![],
+            host,
             _observer: None,
             screens_generation: 0,
             watched: vec![],
+            error,
+            told_reload: false,
+            subscribers: vec![],
         };
         app.rewatch();
         Ok(app)
     }
 
-    pub fn start(&mut self) {
+    pub fn start(&mut self, socket: PathBuf) {
         self._observer = Some(Observer::new(self.mtm, on_system_event));
+        noren_modules::exec::prime_login_env();
+        crate::ipc::start(&self.host.handle(), socket);
         self.rebuild();
     }
 
+    /// The top-level options (the first bar's, as waybar reads them).
+    pub fn bar_options(&self) -> noren_config::BarOptions {
+        let first = match &self.config {
+            Value::Array(a) => a.first().cloned().unwrap_or(Value::Null),
+            v => v.clone(),
+        };
+        noren_config::BarOptions::from_config(&first)
+    }
+
     fn rewatch(&mut self) {
-        let mut files = vec![self.config_path.clone()];
+        let mut files = self.config_files.clone();
         if let Some(s) = &self.style_path {
             files.push(s.clone());
         }
@@ -186,12 +259,26 @@ impl App {
             .collect();
     }
 
-    /// Recreate every bar: displays or config changed.
+    /// Recreate every bar: displays or config changed. Module instances whose config didn't
+    /// change keep running (NORE-210).
     pub fn rebuild(&mut self) {
         let mtm = self.mtm;
+        // Toggles and runtime mode changes survive a rebuild.
+        let kept: HashMap<String, (bool, Mode)> = self
+            .bars
+            .iter()
+            .map(|b| (b.id.clone(), (b.vis.user_visible, b.vis.mode)))
+            .collect();
+        crate::tooltip::hide(self);
         self.bars.clear();
         let mut displays = noren_macos::display::displays(mtm);
-        assign_names(&mut displays, &|_| None);
+        // makiwm's output names (NORE-72), when makiwm runs.
+        let wm_outputs = noren_modules::niri::outputs();
+        assign_names(&mut displays, &|d| {
+            let f = d.frame;
+            noren_modules::niri::match_output(&wm_outputs, (f.x, f.y, f.w, f.h), &d.name)
+                .map(|o| o.name.clone())
+        });
         let env = |k: &str| std::env::var(k).ok();
         for d in displays {
             let mut warnings = vec![];
@@ -208,7 +295,7 @@ impl App {
                 for w in &model.warnings {
                     tracing::warn!("{w}");
                 }
-                let labels = placeholder_labels(&model, &config);
+                let labels = module_labels(&model, &config);
                 let primary_h = noren_macos::display::primary_height(mtm);
                 let window = BarWindow::new(mtm, d.frame, primary_h, 25);
                 let mut renderer = Renderer::new(window.root_layer(), d.scale);
@@ -218,8 +305,30 @@ impl App {
                     .and_then(|p| p.parent().map(Path::to_path_buf));
                 let idx = self.bars.len();
                 window.set_pointer_handler(Some(Box::new(move |e| {
-                    with_app(|app| app.pointer(idx, e))
+                    with_app(|app| app.pointer(idx, e));
                 })));
+                let window_classes = model.tree.node(model.spec.window).classes.clone();
+                let opts = noren_config::BarOptions::from_config(&config);
+                let id = opts
+                    .id
+                    .clone()
+                    .or(opts.name.clone())
+                    .unwrap_or_else(|| format!("bar-{idx}"));
+                let mut vis = Visibility::new(
+                    opts.mode
+                        .as_deref()
+                        .and_then(Mode::parse)
+                        .unwrap_or_default(),
+                    opts.start_hidden,
+                    config
+                        .get("autohide")
+                        .and_then(Value::as_bool)
+                        .unwrap_or(false),
+                );
+                if let Some((user, mode)) = kept.get(&id) {
+                    vis.user_visible = *user;
+                    vis.mode = *mode;
+                }
                 self.bars.push(Bar {
                     model,
                     config,
@@ -230,16 +339,668 @@ impl App {
                     renderer,
                     layout: BarLayout::default(),
                     hovered: vec![],
+                    bindings: vec![],
+                    window_classes,
+                    pressed: None,
+                    scrolled: (0.0, 0.0),
+                    error_node: None,
+                    id,
+                    vis,
+                    on_screen: false,
+                    fade: 0,
+                    edge: Default::default(),
+                    has_gaps: false,
+                    through: false,
+                    cursor: None,
+                    drawers: vec![],
+                    animator: Default::default(),
+                    animating: false,
+                    slider_values: vec![],
+                    dragging: None,
                 });
             }
         }
         if self.bars.is_empty() {
             tracing::warn!("no bar config matches any display (check `output`)");
         }
+        for b in &mut self.bars {
+            b.drawers = vec![(false, 0); b.model.drawers.len()];
+            b.slider_values = vec![0.0; b.model.sliders.len()];
+            for k in 0..b.model.drawers.len() {
+                if b.model.drawers[k].start_open {
+                    let d = b.model.drawers[k].clone();
+                    b.drawers[k].0 = true;
+                    b.model.props[d.revealer].visible = true;
+                    mark_expanded(b, &d, true);
+                }
+            }
+        }
+        self.bind_modules();
+        self.show_error();
         for i in 0..self.bars.len() {
             self.relayout(i);
-            self.bars[i].window.show();
+            self.apply_visibility(i, false);
         }
+        self.update_poll();
+    }
+
+    /// Shows or hides bar `i` per its visibility state, fading unless Reduce Motion is on
+    /// (NORE-93).
+    fn apply_visibility(&mut self, i: usize, animate: bool) {
+        let mtm = self.mtm;
+        let bar = &mut self.bars[i];
+        let shown = bar.vis.shown();
+        let layer = Layer::from_config(bar.config.get("layer").and_then(Value::as_str));
+        let layer = if shown.on_top && layer == Layer::Bottom {
+            Layer::Top
+        } else {
+            layer
+        };
+        let autohides = noren_macos::display::menubar_autohides();
+        let placement_level = bar_frame(&bar.model.geometry, &bar.display, autohides, (0.0, 0.0))
+            .menubar
+            .level();
+        bar.window.set_level(layer.window_level(placement_level));
+        if shown.visible == bar.on_screen {
+            return;
+        }
+        bar.on_screen = shown.visible;
+        bar.fade += 1;
+        let animate = animate && !noren_macos::input::reduce_motion(mtm);
+        let id = bar.id.clone();
+        for tx in &self.subscribers {
+            let _ = tx.send(noren_ipc::Event::Visibility {
+                bar: id.clone(),
+                visible: shown.visible,
+            });
+        }
+        let bar = &mut self.bars[i];
+        if !animate {
+            bar.window.set_alpha(1.0);
+            if shown.visible {
+                bar.window.show();
+            } else {
+                bar.window.hide();
+            }
+            return;
+        }
+        if shown.visible {
+            bar.window.set_alpha(0.0);
+            bar.window.show();
+        }
+        let (generation, to) = (bar.fade, if shown.visible { 1.0 } else { 0.0 });
+        std::thread::spawn(move || {
+            const STEPS: u32 = 8;
+            for step in 1..=STEPS {
+                std::thread::sleep(std::time::Duration::from_millis(15));
+                let t = step as f64 / STEPS as f64;
+                noren_macos::on_main(move |_| {
+                    with_app(|app| {
+                        let Some(bar) = app.bars.get(i) else { return };
+                        if bar.fade != generation {
+                            return;
+                        }
+                        let a = if to > 0.5 { t } else { 1.0 - t };
+                        bar.window.set_alpha(a);
+                        if step == STEPS && to < 0.5 {
+                            bar.window.hide();
+                            bar.window.set_alpha(1.0);
+                        }
+                    });
+                });
+            }
+        });
+    }
+
+    /// Opens or closes drawer `k` of bar `i`, sliding over `transition-duration` (instant with
+    /// Reduce Motion) (NORE-191).
+    fn set_drawer(&mut self, i: usize, k: usize, open: bool) {
+        let mtm = self.mtm;
+        let bar = &mut self.bars[i];
+        let d = bar.model.drawers[k].clone();
+        bar.drawers[k].0 = open;
+        bar.drawers[k].1 += 1;
+        mark_expanded(bar, &d, open);
+        let generation = bar.drawers[k].1;
+        // The revealer's full size along its axis: lay out once with it open.
+        let vertical = matches!(
+            bar.model.props[d.revealer].kind,
+            NodeKind::Box { vertical: true, .. }
+        );
+        let along = |r: noren_core::geometry::Rect| if vertical { r.h } else { r.w };
+        let current = if bar.model.props[d.revealer].visible {
+            bar.layout.rect(d.revealer).map(along).unwrap_or(0.0) as f32
+        } else {
+            0.0
+        };
+        let mut props = bar.model.props.clone();
+        props[d.revealer].visible = true;
+        props[d.revealer].reveal = None;
+        let f = bar.window.frame();
+        let full = {
+            let mut m = Measurer {
+                engine: &mut self.text,
+                labels: &bar.labels,
+            };
+            let l = layout(
+                &bar.model.tree,
+                &bar.styles,
+                &props,
+                &bar.model.spec,
+                (f.w as f32, f.h as f32),
+                &mut m,
+            );
+            l.rect(d.revealer).map(along).unwrap_or(0.0) as f32
+        };
+        let (from, to) = if open {
+            (current, full)
+        } else {
+            (current, 0.0)
+        };
+        let instant =
+            d.duration_ms == 0 || noren_macos::input::reduce_motion(mtm) || (from - to).abs() < 0.5;
+        if instant {
+            bar.model.props[d.revealer].visible = open;
+            bar.model.props[d.revealer].reveal = None;
+            self.relayout(i);
+            return;
+        }
+        bar.model.props[d.revealer].visible = true;
+        bar.model.props[d.revealer].reveal = Some(from);
+        self.relayout(i);
+        let duration = std::time::Duration::from_millis(d.duration_ms as u64);
+        std::thread::spawn(move || {
+            let start = std::time::Instant::now();
+            loop {
+                std::thread::sleep(std::time::Duration::from_millis(16));
+                let t = (start.elapsed().as_secs_f32() / duration.as_secs_f32()).min(1.0);
+                let done = t >= 1.0;
+                let alive = std::sync::Arc::new(AtomicBool::new(true));
+                let alive2 = alive.clone();
+                noren_macos::on_main(move |_| {
+                    let ran = with_app(|app| {
+                        let Some(bar) = app.bars.get_mut(i) else {
+                            return;
+                        };
+                        if bar.drawers.get(k).map(|x| x.1) != Some(generation) {
+                            alive2.store(false, Ordering::Relaxed);
+                            return;
+                        }
+                        // Ease out, like GTK's revealer.
+                        let e = 1.0 - (1.0 - t).powi(3);
+                        let p = &mut bar.model.props[d.revealer];
+                        if done {
+                            p.reveal = None;
+                            p.visible = open;
+                        } else {
+                            p.reveal = Some(from + (to - from) * e);
+                        }
+                        app.relayout(i);
+                    });
+                    if !ran {
+                        alive2.store(false, Ordering::Relaxed);
+                    }
+                });
+                if done || !alive.load(Ordering::Relaxed) {
+                    return;
+                }
+            }
+        });
+    }
+
+    /// Whether the poller has anything to do.
+    fn update_poll(&self) {
+        POLL.store(
+            self.bars
+                .iter()
+                .any(|b| b.vis.needs_polling() || b.has_gaps),
+            Ordering::Relaxed,
+        );
+    }
+
+    /// Whether a bar-local point is over something that takes clicks: a module or a node with
+    /// a background (NORE-62). Gaps between floating islands are not.
+    fn solid_at(bar: &Bar, x: f64, y: f64) -> bool {
+        bar.model.tree.preorder().into_iter().any(|n| {
+            let Some(r) = bar.layout.rect(n) else {
+                return false;
+            };
+            if !(x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h) {
+                return false;
+            }
+            if bar.model.module_at(n).is_some() || Some(n) == bar.error_node {
+                return true;
+            }
+            bar.styles
+                .get(n)
+                .and_then(Option::as_ref)
+                .is_some_and(|st| {
+                    (st.background_color.a > 0.0
+                        && n != bar.model.spec.window
+                        && n != bar.model.spec.main)
+                        || !st.background_image.is_empty()
+                        || st.border_width.horizontal() > 0.0 && n != bar.model.spec.window
+                })
+        })
+    }
+
+    /// Hide mode's ⌘, autohide's pointer and click-through gaps, polled while some bar needs
+    /// them (NORE-62/90/92).
+    pub fn poll_visibility(&mut self) {
+        let mtm = self.mtm;
+        let held = noren_macos::input::command_held(mtm);
+        let primary_h = noren_macos::display::primary_height(mtm);
+        let pointer = noren_macos::input::pointer(mtm, primary_h);
+        for i in 0..self.bars.len() {
+            let b = &mut self.bars[i];
+            let f = b.window.frame();
+            if b.has_gaps && b.on_screen {
+                let (lx, ly) = (pointer.0 - f.x, pointer.1 - f.y);
+                let inside = lx >= 0.0 && ly >= 0.0 && lx < f.w && ly < f.h;
+                let passthrough = b
+                    .config
+                    .get("passthrough")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false);
+                let through = passthrough || (inside && !Self::solid_at(b, lx, ly));
+                if inside && through != b.through {
+                    b.through = through;
+                    b.window.set_click_through(through);
+                }
+            }
+            if !b.vis.needs_polling() {
+                continue;
+            }
+            let d = b.display.frame;
+            let raw = visibility::pointer_near(pointer, (f.x, f.y, f.w, f.h), (d.x, d.y, d.w, d.h));
+            let near = b.edge.update(raw, std::time::Instant::now());
+            let reset = b.config.get("modifier-reset").and_then(Value::as_str) == Some("release");
+            // `release`: stay revealed while the pointer is on the bar after ⌘ goes up.
+            let held_now = held || (reset && b.vis.modifier_held && near);
+            if b.vis.modifier_held != held_now || b.vis.pointer_near != near {
+                b.vis.modifier_held = held_now;
+                b.vis.pointer_near = near;
+                self.apply_visibility(i, true);
+            }
+        }
+    }
+
+    /// `toggle` / `show` / `hide` / a mode name, for one bar (`--bar`) or all (NORE-396).
+    pub fn visibility_action(&mut self, bar: Option<&str>, action: &str) -> Result<(), String> {
+        let targets: Vec<usize> = (0..self.bars.len())
+            .filter(|i| bar.is_none_or(|b| self.bars[*i].id == b))
+            .collect();
+        if targets.is_empty() {
+            return Err(match bar {
+                Some(b) => format!("no bar has id {b:?}"),
+                None => "no bars are running".into(),
+            });
+        }
+        for i in targets {
+            if !visibility::apply_action(&mut self.bars[i].vis, action) {
+                return Err(format!("unknown action {action:?} (toggle, show, hide, dock, hide, invisible, overlay)"));
+            }
+            self.apply_visibility(i, true);
+        }
+        self.update_poll();
+        Ok(())
+    }
+
+    /// Starts (or reuses) an instance for every implemented module on every bar and binds the
+    /// slots to them.
+    fn bind_modules(&mut self) {
+        let mut outputs = vec![];
+        let mut slots = vec![];
+        for (b, bar) in self.bars.iter().enumerate() {
+            outputs.push(OutputInfo {
+                name: bar.display.name.clone(),
+                connector: bar.display.connector.clone(),
+            });
+            for (s, m) in bar.model.modules.iter().enumerate() {
+                if let Some(r) = noren_modules::registration(&m.name) {
+                    slots.push((b, s, r));
+                }
+            }
+        }
+        let null = Value::Null;
+        let wants: Vec<Want> = slots
+            .iter()
+            .map(|(b, s, r)| {
+                let bar = &self.bars[*b];
+                let name = bar.model.modules[*s].name.as_str();
+                Want {
+                    name,
+                    config: bar.config.get(name).unwrap_or(&null),
+                    output: &outputs[*b],
+                    registration: r,
+                }
+            })
+            .collect();
+        let ids = self.host.sync(&wants);
+        for ((b, s, _), id) in slots.into_iter().zip(ids) {
+            let bar = &mut self.bars[b];
+            let node = bar.model.modules[s].node;
+            let base_classes = bar.model.tree.node(node).classes.clone();
+            bar.bindings.push(Binding {
+                slot: s,
+                id,
+                base_classes,
+                tooltip: None,
+                bar_classes: vec![],
+            });
+            // Hidden until the module publishes (waybar shows nothing before the first update).
+            let wrapper = bar.model.modules[s].wrapper;
+            bar.model.props[wrapper].visible = false;
+        }
+        // Output that arrived before these bars existed.
+        let known: Vec<(InstanceId, Content)> = self
+            .bars
+            .iter()
+            .flat_map(|b| b.bindings.iter().map(|x| x.id))
+            .filter_map(|id| self.host.last(id).map(|c| (id, c.clone())))
+            .collect();
+        for (id, c) in known {
+            for bar in &mut self.bars {
+                apply(bar, id, &c);
+            }
+        }
+    }
+
+    /// Applies module output published since the last call (called on the main thread by the
+    /// host's sink).
+    pub fn apply_updates(&mut self) {
+        let updates = self.host.sink.take();
+        if updates.is_empty() {
+            return;
+        }
+        let mut dirty = vec![false; self.bars.len()];
+        for (id, content) in &updates {
+            self.host.remember(*id, content);
+            for (i, bar) in self.bars.iter_mut().enumerate() {
+                dirty[i] |= apply(bar, *id, content);
+            }
+        }
+        for (i, d) in dirty.into_iter().enumerate() {
+            if d {
+                self.relayout(i);
+            }
+        }
+        crate::tooltip::refresh(self);
+        if !self.subscribers.is_empty() {
+            let states = self.module_states();
+            let events: Vec<noren_ipc::Event> = states
+                .into_iter()
+                .filter(|(id, _)| updates.contains_key(id))
+                .map(|(_, m)| noren_ipc::Event::Module(m))
+                .collect();
+            self.subscribers
+                .retain(|tx| events.iter().all(|e| tx.send(e.clone()).is_ok()));
+        }
+    }
+
+    /// Every bound instance with the bars showing it and its last output.
+    fn module_states(&self) -> Vec<(InstanceId, noren_ipc::ModuleState)> {
+        let mut out: Vec<(InstanceId, noren_ipc::ModuleState)> = vec![];
+        for bar in &self.bars {
+            for b in &bar.bindings {
+                if let Some((_, m)) = out.iter_mut().find(|(id, _)| *id == b.id) {
+                    if !m.bars.contains(&bar.id) {
+                        m.bars.push(bar.id.clone());
+                    }
+                    continue;
+                }
+                let c = self.host.last(b.id);
+                out.push((
+                    b.id,
+                    noren_ipc::ModuleState {
+                        name: bar.model.modules[b.slot].name.clone(),
+                        bars: vec![bar.id.clone()],
+                        visible: c.is_some_and(|c| c.visible),
+                        text: c.map(|c| c.text.clone()).unwrap_or_default(),
+                        tooltip: c.and_then(|c| c.tooltip.as_ref()).map(|t| t.text.clone()),
+                        classes: c.map(|c| c.classes.clone()).unwrap_or_default(),
+                    },
+                ));
+            }
+        }
+        out
+    }
+
+    /// Instances whose config name or type is `module` (`battery#bat2`, `battery`,
+    /// `custom/media`).
+    fn instances_named(&self, module: &str) -> Vec<InstanceId> {
+        let mut ids: Vec<InstanceId> = self
+            .host
+            .running()
+            .into_iter()
+            .filter(|(_, name)| {
+                let r = noren_core::ModuleRef::parse(name);
+                name == module || r.kind == module || r.base() == module
+            })
+            .map(|(id, _)| id)
+            .collect();
+        ids.dedup();
+        ids
+    }
+
+    /// Answers one control request (NORE-396–398).
+    pub fn handle_request(&mut self, req: noren_ipc::Request) -> noren_ipc::Reply {
+        use noren_ipc::{Reply, Request, Response};
+        let ok = Reply::Ok(Response::Handled);
+        let vis = |app: &mut App, bar: Option<String>, action: &str| match app
+            .visibility_action(bar.as_deref(), action)
+        {
+            Ok(()) => Reply::Ok(Response::Handled),
+            Err(e) => Reply::Err(e),
+        };
+        match req {
+            Request::Version => Reply::Ok(Response::Version(format!(
+                "noren {}",
+                env!("CARGO_PKG_VERSION")
+            ))),
+            Request::Protocol => Reply::Ok(Response::Protocol(noren_ipc::PROTOCOL_VERSION)),
+            Request::Reload => {
+                self.reload();
+                let error = self.error.clone();
+                for tx in &self.subscribers {
+                    let _ = tx.send(noren_ipc::Event::Reloaded {
+                        error: error.clone(),
+                    });
+                }
+                match error {
+                    Some(e) => Reply::Err(format!(
+                        "reloaded with errors (keeping the last good config): {e}"
+                    )),
+                    None => ok,
+                }
+            }
+            Request::Toggle { bar } => vis(self, bar, "toggle"),
+            Request::Show { bar } => vis(self, bar, "show"),
+            Request::Hide { bar } => vis(self, bar, "hide"),
+            Request::SetMode { bar, mode } => {
+                if Mode::parse(&mode).is_none() {
+                    return Reply::Err(format!(
+                        "unknown mode {mode:?} (dock, hide, invisible, overlay)"
+                    ));
+                }
+                vis(self, bar, &mode)
+            }
+            Request::Signal { number } => {
+                self.host.broadcast(&Command::Signal(number));
+                ok
+            }
+            Request::Update { module } => {
+                let ids = match &module {
+                    Some(m) => self.instances_named(m),
+                    None => self.host.running().into_iter().map(|(id, _)| id).collect(),
+                };
+                if ids.is_empty() {
+                    return Reply::Err(format!(
+                        "no running module {:?}",
+                        module.unwrap_or_default()
+                    ));
+                }
+                for id in ids {
+                    self.host.send(id, Command::Refresh);
+                }
+                ok
+            }
+            Request::Set { module, value } => {
+                if !value.is_object() {
+                    return Reply::Err("value must be a JSON object like {\"text\": \"…\"}".into());
+                }
+                let ids = self.instances_named(&module);
+                if ids.is_empty() {
+                    return Reply::Err(format!("no running module {module:?}"));
+                }
+                for id in ids {
+                    self.host.send(id, Command::Set(value.clone()));
+                }
+                ok
+            }
+            Request::Action { module, action } => {
+                let ids = self.instances_named(&module);
+                if ids.is_empty() {
+                    return Reply::Err(format!("no running module {module:?}"));
+                }
+                for id in ids {
+                    self.host.send(id, Command::Action(action.clone()));
+                }
+                ok
+            }
+            Request::List => Reply::Ok(Response::Modules(
+                self.module_states().into_iter().map(|(_, m)| m).collect(),
+            )),
+            Request::State => Reply::Ok(Response::State(noren_ipc::State {
+                version: env!("CARGO_PKG_VERSION").into(),
+                protocol: noren_ipc::PROTOCOL_VERSION,
+                config: self.config_path.clone(),
+                style: self.style_path.clone(),
+                error: self.error.clone(),
+                bars: self
+                    .bars
+                    .iter()
+                    .map(|b| noren_ipc::BarState {
+                        id: b.id.clone(),
+                        display: b.display.name.clone(),
+                        visible: b.on_screen,
+                        mode: b.vis.mode.name().into(),
+                    })
+                    .collect(),
+                modules: self.module_states().into_iter().map(|(_, m)| m).collect(),
+            })),
+            Request::Inspect { bar } => {
+                let Some(b) = self
+                    .bars
+                    .iter()
+                    .find(|b| bar.as_deref().is_none_or(|id| b.id == id))
+                else {
+                    return Reply::Err(format!("no bar {:?}", bar.unwrap_or_default()));
+                };
+                Reply::Ok(Response::Tree(inspect(b)))
+            }
+            Request::Subscribe => Reply::Err("subscribe is handled by the server".into()),
+        }
+    }
+
+    /// Shows (or clears) the error strip: a `label#noren-error.error` first in
+    /// `modules-left`, with the message in its tooltip.
+    fn show_error(&mut self) {
+        let msg = self.error.clone();
+        for bar in &mut self.bars {
+            if let Some(n) = bar.error_node.take() {
+                bar.model.tree.remove(n);
+                bar.labels.remove(&n);
+            }
+            let Some(msg) = &msg else { continue };
+            let n = bar.model.tree.append(bar.model.spec.left, "label");
+            bar.model.tree.set_id(n, Some("noren-error"));
+            bar.model.tree.set_classes(n, &["module", "error"]);
+            if bar.model.props.len() <= n {
+                bar.model.props.resize(n + 1, Default::default());
+            }
+            bar.model.props[n] = noren_core::layout::NodeProps {
+                kind: NodeKind::Leaf,
+                ..Default::default()
+            };
+            let first_line = msg.lines().next().unwrap_or_default();
+            bar.labels.insert(
+                n,
+                Label {
+                    text: format!("⚠ {first_line}"),
+                    markup: false,
+                    min_length: None,
+                    max_length: Some(60),
+                    align: None,
+                    rotate: 0,
+                },
+            );
+            bar.error_node = Some(n);
+        }
+    }
+
+    /// The tooltip for the module under `node`, if it has one.
+    pub fn tooltip_at(&self, bar: usize, node: NodeId) -> Option<TooltipContent> {
+        let b = self.bars.get(bar)?;
+        if Some(node) == b.error_node {
+            return self.error.clone().map(|text| TooltipContent {
+                text,
+                markup: false,
+            });
+        }
+        b.bindings
+            .iter()
+            .find(|x| {
+                let m = &b.model.modules[x.slot];
+                m.node == node || m.wrapper == node
+            })
+            .and_then(|x| x.tooltip.clone())
+    }
+
+    /// A node's rect (bar-local, top-left origin), the bar window's frame, the display's
+    /// frame (global, top-left origin) and its scale.
+    pub fn node_frame(
+        &self,
+        bar: usize,
+        node: NodeId,
+    ) -> Option<(
+        noren_core::geometry::Rect,
+        noren_core::geometry::Rect,
+        noren_core::geometry::Rect,
+        f64,
+    )> {
+        let b = self.bars.get(bar)?;
+        Some((
+            b.layout.rect(node)?,
+            b.window.frame(),
+            b.display.frame,
+            b.display.scale,
+        ))
+    }
+
+    /// Lends the styler and text engine (the tooltip styles and draws with them).
+    pub fn with_styler(&mut self, f: impl FnOnce(&Styler, &mut TextEngine)) {
+        f(&self.styler, &mut self.text)
+    }
+
+    /// The deepest hovered node that is a module (or the error strip).
+    pub fn hovered_module(&self, bar: usize) -> Option<NodeId> {
+        let b = self.bars.get(bar)?;
+        b.hovered
+            .iter()
+            .rev()
+            .copied()
+            .find(|n| {
+                Some(*n) == b.error_node
+                    || b.model
+                        .module_at(*n)
+                        .is_some_and(|m| !m.kind.starts_with("group/"))
+            })
+            .map(|n| b.model.module_at(n).map(|m| m.node).unwrap_or(n))
+    }
+
+    pub fn mtm(&self) -> MainThreadMarker {
+        self.mtm
     }
 
     /// Restyle, measure, place and draw bar `i`.
@@ -247,9 +1008,10 @@ impl App {
         let mtm = self.mtm;
         let autohides = noren_macos::display::menubar_autohides();
         let primary_h = noren_macos::display::primary_height(mtm);
+        let reduce = noren_macos::input::reduce_motion(mtm);
         let bar = &mut self.bars[i];
         self.styler.display = Some(bar.display.name.clone());
-        self.styler.restyle(&mut bar.model.tree, &mut bar.styles);
+        restyle_animated(&self.styler, bar, reduce);
         let mut m = Measurer {
             engine: &mut self.text,
             labels: &bar.labels,
@@ -271,7 +1033,7 @@ impl App {
             tracing::warn!("{w}");
         }
         if bar.model.apply_placement(&placement) {
-            self.styler.restyle(&mut bar.model.tree, &mut bar.styles);
+            restyle_animated(&self.styler, bar, reduce);
         }
         let mut m = Measurer {
             engine: &mut self.text,
@@ -286,17 +1048,157 @@ impl App {
             size,
             &mut m,
         );
+        // Sliders: size each highlight for its value in the trough just laid out, and lay out
+        // again if that changed anything.
+        let mut again = false;
+        for (k, sl) in bar.model.sliders.iter().enumerate() {
+            let (Some(tr), Some(kr)) = (bar.layout.rect(sl.trough), bar.layout.rect(sl.knob))
+            else {
+                continue;
+            };
+            let st = |n: NodeId| bar.styles.get(n).cloned().flatten().unwrap_or_default();
+            let (ts, ks) = (st(sl.trough), st(sl.knob));
+            let (len, knob) = if sl.vertical {
+                (
+                    tr.h as f32 - ts.padding.vertical() - ts.border_width.vertical(),
+                    kr.h as f32 + ks.margin.vertical(),
+                )
+            } else {
+                (
+                    tr.w as f32 - ts.padding.horizontal() - ts.border_width.horizontal(),
+                    kr.w as f32 + ks.margin.horizontal(),
+                )
+            };
+            let want = noren_core::bar::Slider::highlight_len(
+                bar.slider_values.get(k).copied().unwrap_or(0.0),
+                len,
+                knob,
+            );
+            let p = &mut bar.model.props[sl.highlight];
+            if p.reveal.is_none_or(|r| (r - want).abs() > 0.5) {
+                p.reveal = Some(want);
+                again = true;
+            }
+        }
+        if again {
+            let mut m = Measurer {
+                engine: &mut self.text,
+                labels: &bar.labels,
+            };
+            bar.layout = layout(
+                &bar.model.tree,
+                &bar.styles,
+                &bar.model.props,
+                &bar.model.spec,
+                size,
+                &mut m,
+            );
+        }
         let layer = Layer::from_config(bar.config.get("layer").and_then(Value::as_str));
+        let layer = if bar.vis.shown().on_top && layer == Layer::Bottom {
+            Layer::Top
+        } else {
+            layer
+        };
         bar.window
             .set_level(layer.window_level(placement.menubar.level()));
-        bar.window.set_click_through(
-            bar.config
-                .get("passthrough")
-                .and_then(Value::as_bool)
-                .unwrap_or(false),
-        );
+        let passthrough = bar
+            .config
+            .get("passthrough")
+            .and_then(Value::as_bool)
+            .unwrap_or(false);
+        // A transparent window and main box: clicks between islands go to the windows below.
+        let clear = |n: NodeId| {
+            bar.styles
+                .get(n)
+                .and_then(Option::as_ref)
+                .is_some_and(|st| st.background_color.a == 0.0 && st.background_image.is_empty())
+        };
+        bar.has_gaps = !passthrough && clear(bar.model.spec.window) && clear(bar.model.spec.main);
+        if !bar.has_gaps {
+            bar.through = passthrough;
+            bar.window.set_click_through(passthrough);
+        }
         bar.window.set_frame(placement.frame, primary_h);
+        // `-noren-backdrop-blur` / `-noren-material` (NORE-172).
+        let backdrops: Vec<(noren_core::geometry::Rect, f64, Option<String>)> = bar
+            .model
+            .tree
+            .preorder()
+            .into_iter()
+            .filter_map(|n| {
+                let st = bar.styles.get(n)?.as_ref()?;
+                if st.backdrop_blur <= 0.0 && st.material.is_none() {
+                    return None;
+                }
+                let r = bar.layout.rect(n)?;
+                let radius = match st.border_radius[0].0 {
+                    noren_css::values::Length::Px(v) => v as f64,
+                    noren_css::values::Length::Em(v) | noren_css::values::Length::Rem(v) => {
+                        (v * st.font_size) as f64
+                    }
+                    noren_css::values::Length::Percent(p) => p as f64 / 100.0 * r.w.min(r.h),
+                };
+                Some((r, radius.min(r.w.min(r.h) / 2.0), st.material.clone()))
+            })
+            .collect();
+        bar.window.set_backdrops(&backdrops);
         bar.renderer.set_scale(bar.display.scale);
+        bar.renderer.render(
+            &bar.model.tree,
+            &bar.styles,
+            &bar.layout,
+            &bar.labels,
+            &mut self.text,
+        );
+        self.update_poll();
+    }
+
+    /// The cursor for what's under the pointer: the innermost CSS `cursor`, else the module's
+    /// `cursor` option (`true` = pointer), else the arrow (NORE-243).
+    fn update_cursor(&mut self, i: usize) {
+        let mtm = self.mtm;
+        let bar = &mut self.bars[i];
+        let css = bar.hovered.iter().rev().find_map(|n| {
+            bar.styles
+                .get(*n)
+                .and_then(Option::as_ref)
+                .and_then(|st| st.cursor.clone())
+        });
+        let option = || {
+            let m = bar
+                .hovered
+                .iter()
+                .rev()
+                .find_map(|n| bar.model.module_at(*n))?;
+            match bar.config.get(&m.name)?.get("cursor")? {
+                Value::Bool(true) | Value::Number(_) => Some("pointer".to_string()),
+                Value::String(s) => Some(s.clone()),
+                _ => None,
+            }
+        };
+        let want = css.or_else(option);
+        if want != bar.cursor {
+            noren_macos::input::set_cursor(mtm, want.as_deref());
+            bar.cursor = want;
+        }
+    }
+
+    /// One animation frame: restyle around the running animations, then repaint, or relayout
+    /// if a layout property moved (NORE-189).
+    fn animation_frame(&mut self, i: usize) {
+        let reduce = noren_macos::input::reduce_motion(self.mtm);
+        let bar = &mut self.bars[i];
+        let before = bar.styles.clone();
+        restyle_animated(&self.styler, bar, reduce);
+        let moved = bar.styles.iter().zip(&before).any(|(a, b)| match (a, b) {
+            (Some(a), Some(b)) => noren_css::anim::layout_differs(a, b),
+            _ => false,
+        }) || bar.styles.len() != before.len();
+        if moved {
+            self.relayout(i);
+            return;
+        }
         bar.renderer.render(
             &bar.model.tree,
             &bar.styles,
@@ -312,13 +1214,15 @@ impl App {
         }
     }
 
-    /// `:hover` follows the pointer: the nodes under it and their ancestors (GTK prelight).
+    /// Pointer input: `:hover` follows the pointer (GTK prelight), clicks and scrolls go to
+    /// the module under the pointer (NORE-237).
     fn pointer(&mut self, i: usize, e: PointerEvent) {
         let Some(bar) = self.bars.get_mut(i) else {
             return;
         };
         let hovered: Vec<NodeId> = match e {
             PointerEvent::Moved { x, y }
+            | PointerEvent::Dragged { x, y }
             | PointerEvent::Down { x, y, .. }
             | PointerEvent::Up { x, y, .. }
             | PointerEvent::Scroll { x, y, .. } => bar
@@ -334,49 +1238,376 @@ impl App {
                 .collect(),
             PointerEvent::Exited => vec![],
         };
-        if hovered == bar.hovered {
-            return;
+        let mut changed = false;
+        if hovered != bar.hovered {
+            for n in bar.hovered.iter().filter(|n| !hovered.contains(n)) {
+                if bar.model.tree.is_alive(*n) {
+                    bar.model.tree.set_state(*n, state::HOVER, false);
+                }
+            }
+            for n in hovered.iter().filter(|n| !bar.hovered.contains(n)) {
+                bar.model.tree.set_state(*n, state::HOVER, true);
+            }
+            bar.hovered = hovered;
+            changed = true;
         }
-        for n in bar.hovered.iter().filter(|n| !hovered.contains(n)) {
-            if bar.model.tree.is_alive(*n) {
-                bar.model.tree.set_state(*n, state::HOVER, false);
+        // The innermost module under the pointer (a module inside a group before the group).
+        let module = bar.hovered.iter().rev().find_map(|n| {
+            bar.model
+                .modules
+                .iter()
+                .position(|m| m.node == *n || m.wrapper == *n)
+        });
+        // Drawers open while the pointer is over their group (NORE-390/392): the group's
+        // wrapper rect covers the gaps between children, so moving across them doesn't flicker.
+        let b0 = &self.bars[i];
+        let hover: Vec<(usize, bool, bool)> = b0
+            .model
+            .drawers
+            .iter()
+            .enumerate()
+            .map(|(k, d)| {
+                let over = b0.hovered.contains(&b0.model.modules[d.group].wrapper);
+                (k, over, d.click_to_reveal)
+            })
+            .collect();
+        for (k, over, click) in hover {
+            let open = self.bars[i].drawers[k].0;
+            let delay = self.bars[i].model.drawers[k].reveal_delay_ms;
+            if over && !open && !click && delay > 0 {
+                // `reveal-delay`: open only if still hovered after the delay.
+                let generation = self.bars[i].drawers[k].1;
+                std::thread::spawn(move || {
+                    std::thread::sleep(std::time::Duration::from_millis(delay as u64));
+                    noren_macos::on_main(move |_| {
+                        with_app(|app| {
+                            let Some(b) = app.bars.get(i) else { return };
+                            let Some(d) = b.model.drawers.get(k) else {
+                                return;
+                            };
+                            let still = b.hovered.contains(&b.model.modules[d.group].wrapper);
+                            if still && !b.drawers[k].0 && b.drawers[k].1 == generation {
+                                app.set_drawer(i, k, true);
+                            }
+                        });
+                    });
+                });
+            } else if !click && over != open {
+                self.set_drawer(i, k, over);
+            } else if !over && open && click {
+                // waybar keeps a click-revealed drawer open on leave.
             }
         }
-        for n in hovered.iter().filter(|n| !bar.hovered.contains(n)) {
-            bar.model.tree.set_state(*n, state::HOVER, true);
+        if let (PointerEvent::Down { button: 0, .. }, Some(s)) = (e, module) {
+            let toggle = self.bars[i]
+                .model
+                .drawers
+                .iter()
+                .position(|d| d.click_to_reveal && d.leader == s);
+            if let Some(k) = toggle {
+                let open = self.bars[i].drawers[k].0;
+                self.set_drawer(i, k, !open);
+            }
         }
-        bar.hovered = hovered;
-        self.relayout(i);
+        match e {
+            PointerEvent::Down { button, clicks, .. } => {
+                let bar = &mut self.bars[i];
+                if let Some(s) = module {
+                    let node = bar.model.modules[s].node;
+                    bar.model.tree.set_state(node, state::ACTIVE, true);
+                    bar.pressed = Some(node);
+                    changed = true;
+                    if let Some(ev) =
+                        click_event(gtk_button(button), clicks.clamp(1, 3) as u8, false)
+                    {
+                        self.dispatch(i, s, &ev);
+                    }
+                }
+                crate::tooltip::hide(self);
+            }
+            PointerEvent::Up { button, clicks, .. } => {
+                let bar = &mut self.bars[i];
+                if let Some(n) = bar.pressed.take() {
+                    if bar.model.tree.is_alive(n) {
+                        bar.model.tree.set_state(n, state::ACTIVE, false);
+                    }
+                    changed = true;
+                }
+                if let Some(s) = module {
+                    if let Some(ev) =
+                        click_event(gtk_button(button), clicks.clamp(1, 3) as u8, true)
+                    {
+                        self.dispatch(i, s, &ev);
+                    }
+                }
+            }
+            PointerEvent::Scroll {
+                dx, dy, precise, ..
+            } => {
+                if let Some(s) = module {
+                    for dir in self.scroll_steps(i, s, dx, dy, precise) {
+                        self.dispatch(i, s, dir.event());
+                    }
+                }
+            }
+            PointerEvent::Moved { .. } | PointerEvent::Exited => {}
+            PointerEvent::Dragged { .. } => {}
+        }
+        // Sliders follow presses and drags; scrolling nudges them (NORE-187).
+        if self.slider_input(i, e, module).is_some() {
+            self.relayout(i);
+        }
+        if changed {
+            self.relayout(i);
+            self.update_cursor(i);
+            crate::tooltip::pointer_moved(self, i);
+        }
     }
 
-    /// A watched file changed (NORE-154): reload the config (rebuilding the bars) or the style
-    /// (keeping the last good sheet when the new one has errors).
-    pub fn reload(&mut self, changed: &[PathBuf]) {
-        if changed.contains(&self.config_path) {
-            match load_config(&self.config_path) {
-                Ok(c) => {
-                    tracing::info!("config changed, rebuilding bars");
-                    self.config = c;
-                    self.rebuild();
-                }
-                Err(e) => tracing::error!("{e:#}; keeping the previous config"),
+    /// Slider presses, drags and scrolls: updates the value locally (so the knob follows the
+    /// pointer at once) and sends it to the module. Returns the slider index if it moved.
+    fn slider_input(&mut self, i: usize, e: PointerEvent, module: Option<usize>) -> Option<usize> {
+        let bar = &mut self.bars[i];
+        let at = |bar: &Bar, k: usize, x: f64, y: f64| {
+            let sl = bar.model.sliders[k];
+            let tr = bar.layout.rect(sl.trough)?;
+            let kr = bar.layout.rect(sl.knob)?;
+            Some(if sl.vertical {
+                noren_core::bar::Slider::value_at(y as f32, tr.y as f32, tr.h as f32, kr.h as f32)
+            } else {
+                noren_core::bar::Slider::value_at(x as f32, tr.x as f32, tr.w as f32, kr.w as f32)
+            })
+        };
+        let slider_of =
+            |bar: &Bar| module.and_then(|s| bar.model.sliders.iter().position(|x| x.slot == s));
+        let (k, v) = match e {
+            PointerEvent::Down {
+                x, y, button: 0, ..
+            } => {
+                let k = slider_of(bar)?;
+                bar.dragging = Some(k);
+                (k, at(bar, k, x, y)?)
             }
+            PointerEvent::Dragged { x, y } => {
+                let k = bar.dragging?;
+                (k, at(bar, k, x, y)?)
+            }
+            PointerEvent::Up { .. } => {
+                bar.dragging = None;
+                return None;
+            }
+            PointerEvent::Scroll { dx, dy, .. } => {
+                let k = slider_of(bar)?;
+                let d = if dy.abs() >= dx.abs() { dy } else { -dx };
+                if d == 0.0 {
+                    return None;
+                }
+                (
+                    k,
+                    (bar.slider_values[k] + d.signum() * 0.05).clamp(0.0, 1.0),
+                )
+            }
+            _ => return None,
+        };
+        if (bar.slider_values[k] - v).abs() < 1e-4 {
+            return None;
         }
-        if changed.iter().any(|p| Some(p) != Some(&self.config_path)) {
-            let sheet = load_style(self.style_path.as_deref());
-            match self.styler.try_reload(sheet) {
-                Ok(()) => {
-                    tracing::info!("style reloaded");
-                    self.text.clear();
-                    for b in &mut self.bars {
-                        b.model.tree.mark_all_dirty();
-                    }
-                    self.relayout_all();
-                }
-                Err(_) => tracing::error!("style.css has errors; keeping the previous style"),
+        bar.slider_values[k] = v;
+        let slot = bar.model.sliders[k].slot;
+        if let Some(b) = bar.bindings.iter().find(|b| b.slot == slot) {
+            self.host.send(b.id, Command::SetValue(v));
+        }
+        Some(k)
+    }
+
+    /// Turns scroll deltas into steps (waybar's `AModule::getScrollDir`): a wheel notch is a
+    /// step; precise (trackpad) deltas accumulate up to `smooth-scrolling-threshold`.
+    fn scroll_steps(
+        &mut self,
+        i: usize,
+        slot: usize,
+        dx: f64,
+        dy: f64,
+        precise: bool,
+    ) -> Vec<ScrollDir> {
+        let bar = &mut self.bars[i];
+        let name = &bar.model.modules[slot].name;
+        let threshold = bar
+            .config
+            .get(name)
+            .and_then(|c| c.get("smooth-scrolling-threshold"))
+            .and_then(Value::as_f64)
+            // waybar's default of 0 fires on every trackpad event; trackpads send points, so
+            // 10 points is the macOS default (🔁 in parity).
+            .unwrap_or(if precise { 10.0 } else { 0.0 });
+        let mut out = vec![];
+        if !precise {
+            if dy > 0.0 {
+                out.push(ScrollDir::Up);
+            } else if dy < 0.0 {
+                out.push(ScrollDir::Down);
+            } else if dx > 0.0 {
+                out.push(ScrollDir::Left);
+            } else if dx < 0.0 {
+                out.push(ScrollDir::Right);
             }
+            return out;
+        }
+        bar.scrolled.0 += dx;
+        bar.scrolled.1 += dy;
+        let (sx, sy) = bar.scrolled;
+        let dir = if sy > threshold {
+            Some(ScrollDir::Up)
+        } else if sy < -threshold {
+            Some(ScrollDir::Down)
+        } else if sx > threshold {
+            Some(ScrollDir::Left)
+        } else if sx < -threshold {
+            Some(ScrollDir::Right)
+        } else {
+            None
+        };
+        if let Some(d) = dir {
+            bar.scrolled = (0.0, 0.0);
+            out.push(d);
+        }
+        out
+    }
+
+    /// Runs what the config says for `event` on module slot `slot` of bar `i`: its command
+    /// (NORE-240), an internal action from its `actions` map (NORE-241), and tells the module.
+    fn dispatch(&mut self, i: usize, slot: usize, event: &str) {
+        let bar = &self.bars[i];
+        let name = bar.model.modules[slot].name.clone();
+        let cfg = bar.config.get(&name);
+        let mut ran = false;
+        if let Some(cmd) = cfg.and_then(|c| c.get(event)).and_then(Value::as_str) {
+            tracing::debug!(module = %name, event, "running {cmd:?}");
+            let _rt = self.host.handle();
+            let _g = _rt.enter();
+            noren_modules::exec::spawn_detached(cmd, &[]);
+            ran = true;
+        }
+        let action = cfg
+            .and_then(|c| c.get("actions"))
+            .and_then(|a| a.get(event))
+            .and_then(Value::as_str)
+            .map(str::to_owned);
+        let Some(b) = bar.bindings.iter().find(|b| b.slot == slot) else {
+            return;
+        };
+        let id = b.id;
+        if let Some(a) = action {
+            self.host.send(id, Command::Action(a));
+        }
+        self.host.send(
+            id,
+            Command::Event {
+                name: event.to_string(),
+                ran_command: ran,
+            },
+        );
+    }
+
+    /// A watched file changed. Like waybar, changes apply on their own only with
+    /// `reload_style_on_change` (ADR-004); otherwise `noren msg reload` / SIGUSR2 applies them.
+    pub fn files_changed(&mut self, changed: &[PathBuf]) {
+        if !self.bar_options().reload_style_on_change {
+            if !self.told_reload {
+                tracing::info!(
+                    "{} changed; run `noren msg reload` to apply (or set \"reload_style_on_change\": true)",
+                    changed[0].display()
+                );
+                self.told_reload = true;
+            }
+            self.rewatch();
+            return;
+        }
+        let config_changed = changed.iter().any(|p| self.config_files.contains(p));
+        if config_changed {
+            self.reload_config();
+        } else {
+            self.reload_style();
         }
         self.rewatch();
+    }
+
+    /// `noren msg reload`, SIGUSR2: re-resolve and reload config and style.
+    pub fn reload(&mut self) {
+        self.reload_config();
+        self.rewatch();
+    }
+
+    /// Reloads the config (keeping the last good one on errors) and the style, and rebuilds.
+    fn reload_config(&mut self) {
+        self.told_reload = false;
+        self.config_path = self.sources.config_path();
+        match config::load(
+            self.config_path.as_deref(),
+            self.sources.bar_filter.as_deref(),
+        ) {
+            Ok(l) => {
+                tracing::info!("config loaded, rebuilding bars");
+                self.config = l.value;
+                self.config_files = l.files;
+                self.error = None;
+            }
+            Err(e) => {
+                tracing::error!("{e}; keeping the previous config");
+                self.error = Some(e.to_string());
+            }
+        }
+        self.load_style_sheet();
+        self.text.clear();
+        self.rebuild();
+    }
+
+    /// Re-resolves and reloads the style sheet only.
+    fn reload_style(&mut self) {
+        self.told_reload = false;
+        if self.load_style_sheet() {
+            self.text.clear();
+            for b in &mut self.bars {
+                b.model.tree.mark_all_dirty();
+            }
+            self.show_error();
+            self.relayout_all();
+        }
+    }
+
+    /// Loads the style for the current appearance; keeps the last good sheet when the new one
+    /// has errors. Returns whether the style changed.
+    fn load_style_sheet(&mut self) -> bool {
+        self.style_path = self
+            .sources
+            .style_path(self.config_path.as_deref(), self.dark);
+        let sheet = config::load_style(self.style_path.as_deref());
+        match self.styler.try_reload(sheet) {
+            Ok(()) => {
+                tracing::info!("style loaded");
+                if self
+                    .error
+                    .as_deref()
+                    .is_some_and(|e| e.starts_with("style"))
+                {
+                    self.error = None;
+                }
+                true
+            }
+            Err(_) => {
+                tracing::error!("the style sheet has errors; keeping the previous style");
+                self.error = Some(format!(
+                    "style: {} has errors (see the log)",
+                    self.style_path
+                        .as_deref()
+                        .map(Path::display)
+                        .map(|d| d.to_string())
+                        .unwrap_or_default()
+                ));
+                self.show_error();
+                false
+            }
+        }
     }
 
     fn system_event(&mut self, ev: SystemEvent) {
@@ -385,6 +1616,15 @@ impl App {
                 tracing::debug!("appearance changed");
                 self.styler.scheme = noren_macos::theme::scheme(self.mtm);
                 self.styler.theme = noren_macos::theme::theme_colors(self.mtm);
+                self.dark = self.styler.scheme == noren_css::ColorScheme::Dark;
+                // style-dark.css / style-light.css may now apply.
+                let wanted = self
+                    .sources
+                    .style_path(self.config_path.as_deref(), self.dark);
+                if wanted != self.style_path {
+                    self.load_style_sheet();
+                    self.rewatch();
+                }
                 self.text.clear();
                 for b in &mut self.bars {
                     b.model.tree.mark_all_dirty();
@@ -405,7 +1645,7 @@ impl App {
                                 tracing::info!("displays changed, rebuilding bars");
                                 app.rebuild();
                             }
-                        })
+                        });
                     });
                 });
             }
@@ -413,12 +1653,219 @@ impl App {
     }
 }
 
+/// A drawer's group shows `.expanded` and `:hover` while open; `hide-leader-when-expanded`
+/// hides the leader meanwhile.
+fn mark_expanded(bar: &mut Bar, d: &noren_core::bar::Drawer, open: bool) {
+    let group = bar.model.modules[d.group].node;
+    if open {
+        bar.model.tree.add_class(group, "expanded");
+    } else {
+        bar.model.tree.remove_class(group, "expanded");
+    }
+    bar.model.tree.set_state(group, state::HOVER, open);
+    if d.hide_leader {
+        let leader = bar.model.modules[d.leader].wrapper;
+        bar.model.props[leader].visible = !open;
+    }
+}
+
+/// Groups are `.empty` when no child is visible (waybar's `Group::update`).
+fn update_group_empty(bar: &mut Bar) {
+    for g in 0..bar.model.modules.len() {
+        if !bar.model.modules[g].kind.starts_with("group/") {
+            continue;
+        }
+        let drawer = bar.model.drawers.iter().find(|d| d.group == g).cloned();
+        let visible = |m: &noren_core::bar::ModuleSlot| bar.model.props[m.wrapper].visible;
+        let children: Vec<usize> = (0..bar.model.modules.len())
+            .filter(|&c| bar.model.modules[c].group == Some(g))
+            .collect();
+        let has = match &drawer {
+            Some(d) => {
+                let in_drawer = children
+                    .iter()
+                    .any(|&c| c != d.leader && visible(&bar.model.modules[c]));
+                let leader = visible(&bar.model.modules[d.leader]) || d.hide_leader;
+                if d.empty_if_drawer_empty {
+                    in_drawer
+                } else {
+                    in_drawer || leader
+                }
+            }
+            None => children.iter().any(|&c| visible(&bar.model.modules[c])),
+        };
+        let node = bar.model.modules[g].node;
+        if has == bar.model.tree.has_class(node, "empty") {
+            if has {
+                bar.model.tree.remove_class(node, "empty");
+            } else {
+                bar.model.tree.add_class(node, "empty");
+            }
+        }
+    }
+}
+
+/// Applies one instance's output to every slot of `bar` bound to it. Returns whether anything
+/// changed.
+fn apply(bar: &mut Bar, id: InstanceId, c: &Content) -> bool {
+    let mut changed = false;
+    for b in bar.bindings.iter_mut().filter(|b| b.id == id) {
+        let m = &bar.model.modules[b.slot];
+        if let Some(l) = bar.labels.get_mut(&m.node) {
+            if l.text != c.text || l.markup != c.markup {
+                l.text = c.text.clone();
+                l.markup = c.markup;
+                bar.model.tree.mark_dirty(m.node);
+                changed = true;
+            }
+        }
+        if bar.model.props[m.wrapper].visible != c.visible {
+            bar.model.props[m.wrapper].visible = c.visible;
+            changed = true;
+        }
+        let mut classes = b.base_classes.clone();
+        for k in &c.classes {
+            if !classes.contains(k) {
+                classes.push(k.clone());
+            }
+        }
+        if bar.model.tree.node(m.node).classes != classes {
+            bar.model.tree.set_classes(m.node, &classes);
+            changed = true;
+        }
+        b.tooltip = c.tooltip.clone();
+        b.bar_classes = c.bar_classes.clone();
+        if let (Some(v), Some(k)) = (
+            c.value,
+            bar.model.sliders.iter().position(|s| s.slot == b.slot),
+        ) {
+            if bar.dragging != Some(k) && (bar.slider_values[k] - v).abs() > f64::EPSILON {
+                bar.slider_values[k] = v;
+                changed = true;
+            }
+        }
+    }
+    // `window#waybar` classes from every module (`battery-critical`).
+    let mut wc = bar.window_classes.clone();
+    for b in &bar.bindings {
+        for k in &b.bar_classes {
+            if !wc.contains(k) {
+                wc.push(k.clone());
+            }
+        }
+    }
+    let window = bar.model.spec.window;
+    if bar.model.tree.node(window).classes != wc {
+        bar.model.tree.set_classes(window, &wc);
+        changed = true;
+    }
+    if changed {
+        update_group_empty(bar);
+    }
+    changed
+}
+
+/// Restyles a bar around its running transitions and animations (NORE-188..190).
+fn restyle_animated(styler: &Styler, bar: &mut Bar, reduce_motion: bool) {
+    let shown = bar.animator.restore(&mut bar.styles);
+    let before = bar.styles.clone();
+    let changed = styler.restyle(&mut bar.model.tree, &mut bar.styles);
+    bar.animating = bar.animator.apply(
+        styler,
+        &bar.model.tree,
+        &mut bar.styles,
+        &before,
+        &shown,
+        &changed,
+        reduce_motion,
+        std::time::Instant::now(),
+    );
+    if bar.animating {
+        ANIMATING.store(true, Ordering::Relaxed);
+    }
+}
+
+/// Some bar has a transition or animation running.
+static ANIMATING: AtomicBool = AtomicBool::new(false);
+/// A tick is queued on the main thread.
+static TICK_QUEUED: AtomicBool = AtomicBool::new(false);
+
+/// Relayouts animating bars about 30 times a second.
+pub fn spawn_animation_ticker() {
+    std::thread::Builder::new()
+        .name("noren-animate".into())
+        .spawn(|| loop {
+            std::thread::sleep(std::time::Duration::from_millis(33));
+            if ANIMATING.load(Ordering::Relaxed) && !TICK_QUEUED.swap(true, Ordering::AcqRel) {
+                noren_macos::on_main(|_| {
+                    TICK_QUEUED.store(false, Ordering::Release);
+                    with_app(|app| {
+                        ANIMATING.store(false, Ordering::Relaxed);
+                        for i in 0..app.bars.len() {
+                            if app.bars[i].animating {
+                                app.animation_frame(i);
+                            }
+                        }
+                    });
+                });
+            }
+        })
+        .expect("spawn animation thread");
+}
+
+/// Whether the visibility poller should run.
+static POLL: AtomicBool = AtomicBool::new(false);
+
+/// Polls ⌘ and the pointer ten times a second while some bar needs them.
+pub fn spawn_visibility_poller() {
+    std::thread::Builder::new()
+        .name("noren-visibility".into())
+        .spawn(|| loop {
+            std::thread::sleep(std::time::Duration::from_millis(100));
+            if POLL.load(Ordering::Relaxed) {
+                noren_macos::on_main(|_| {
+                    with_app(|app| app.poll_visibility());
+                });
+            }
+        })
+        .expect("spawn visibility thread");
+}
+
+/// An indented dump of a bar's style tree: `label#clock.module:hover  12×20 @ (1200, 6)`.
+fn inspect(bar: &Bar) -> String {
+    let tree = &bar.model.tree;
+    let mut out = String::new();
+    let mut stack = vec![(bar.model.spec.window, 0usize)];
+    while let Some((n, depth)) = stack.pop() {
+        let rect = bar
+            .layout
+            .rect(n)
+            .map(|r| format!("  {}×{} @ ({}, {})", r.w, r.h, r.x, r.y))
+            .unwrap_or_else(|| "  (hidden)".into());
+        let text = bar
+            .labels
+            .get(&n)
+            .map(|l| format!("  {:?}", l.text))
+            .unwrap_or_default();
+        out.push_str(&format!(
+            "{}{}{rect}{text}\n",
+            "  ".repeat(depth),
+            tree.describe(n)
+        ));
+        for c in tree.children(n).iter().rev() {
+            stack.push((*c, depth + 1));
+        }
+    }
+    out
+}
+
 fn on_system_event(ev: SystemEvent) {
     with_app(|app| app.system_event(ev));
 }
 
 /// Poll the watched files' mtimes from a background thread and hop to the main thread on a
-/// change. Polling (not kqueue) survives editors that save by renaming a new file into place.
+/// change. Polling (not kqueue) survives editors that save by renaming a new file into place
+/// (NORE-208); the 400 ms period also debounces editors that write in several steps.
 pub fn spawn_watcher() {
     std::thread::Builder::new()
         .name("noren-watch".into())
@@ -433,9 +1880,9 @@ pub fn spawn_watcher() {
                         .map(|(p, _)| p.clone())
                         .collect();
                     if !changed.is_empty() {
-                        app.reload(&changed);
+                        app.files_changed(&changed);
                     }
-                })
+                });
             });
         })
         .expect("spawn watcher thread");

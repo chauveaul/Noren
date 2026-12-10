@@ -17,6 +17,7 @@ noren-core.workspace = true
 noren-css.workspace = true
 noren-format.workspace = true
 tracing.workspace = true
+resvg.workspace = true
 objc2.workspace = true
 objc2-foundation = { workspace = true, features = ["NSString", "NSArray", "NSDictionary", "NSValue", "NSAttributedString", "NSObject", "NSGeometry"] }
 objc2-app-kit = { workspace = true, features = ["NSFont", "NSFontDescriptor", "NSFontManager", "NSAttributedString", "NSColor", "NSImage", "NSGraphicsContext", "objc2-core-foundation", "objc2-core-graphics"] }

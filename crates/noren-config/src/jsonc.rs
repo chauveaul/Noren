@@ -29,6 +29,12 @@ fn strip(src: &str) -> String {
                 out.push(b'"');
                 i += 1;
                 while i < b.len() {
+                    // jsoncpp accepts `\xNN`; waybar rewrites it to `\u00NN` first.
+                    if b[i] == b'\\' && b.get(i + 1) == Some(&b'x') {
+                        out.extend_from_slice(b"\\u00");
+                        i += 2;
+                        continue;
+                    }
                     out.push(b[i]);
                     if b[i] == b'\\' && i + 1 < b.len() {
                         out.push(b[i + 1]);
@@ -134,5 +140,9 @@ mod tests {
             "a lone comma isn't a trailing comma"
         );
         assert_eq!(parse("\u{feff}[1,]").unwrap().0, json!([1]));
+        assert_eq!(
+            parse(r#"["\x1b[1m", "a\\x"]"#).unwrap().0,
+            json!(["\u{1b}[1m", "a\\x"])
+        );
     }
 }

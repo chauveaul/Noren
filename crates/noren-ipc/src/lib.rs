@@ -11,8 +11,12 @@ use serde::{Deserialize, Serialize};
 /// Environment variable that overrides the socket path, for both the bar and `noren msg`.
 pub const SOCKET_ENV: &str = "NOREN_SOCKET";
 
+/// The protocol version, bumped when a request or response gains a field or variant (the
+/// protocol only grows: old clients keep working). `noren msg protocol` prints it.
+pub const PROTOCOL_VERSION: u32 = 2;
+
 /// A request sent by `noren msg` (or any client) to the running bar.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Request {
     /// Report the running version.
@@ -38,6 +42,33 @@ pub enum Request {
     /// Re-run custom modules that set `"signal": n`. Stands in for waybar's `SIGRTMIN+n`, which
     /// macOS does not have.
     Signal { number: u8 },
+    /// The protocol version ([`PROTOCOL_VERSION`]).
+    Protocol,
+    /// Re-read now: every module, or those whose config name (`battery#bat2`) or type
+    /// (`battery`) is `module`.
+    Update {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        module: Option<String>,
+    },
+    /// Push output to a `custom` module, as if its script printed `value` (a JSON object with
+    /// `text`, `tooltip`, `class`, `alt`, `percentage`).
+    Set {
+        module: String,
+        value: serde_json::Value,
+    },
+    /// Run a module's internal action (the `actions` map's values, e.g. `mode`).
+    Action { module: String, action: String },
+    /// The running modules.
+    List,
+    /// Bars and modules with their current output.
+    State,
+    /// One bar's style tree with ids, classes and states, for CSS debugging.
+    Inspect {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        bar: Option<String>,
+    },
+    /// Keep the connection open and receive one [`Event`] line per module update.
+    Subscribe,
 }
 
 impl Request {
@@ -52,18 +83,78 @@ impl Request {
 }
 
 /// The bar's answer to one [`Request`].
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Reply {
     Ok(Response),
     Err(String),
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Response {
     Handled,
     Version(String),
+    Protocol(u32),
+    Modules(Vec<ModuleState>),
+    State(State),
+    /// An indented tree dump.
+    Tree(String),
+    /// `subscribe` accepted: [`Event`] lines follow.
+    Subscribed,
+}
+
+/// A running module and what it shows.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct ModuleState {
+    /// The config name: `custom/media`, `battery#bat2`.
+    pub name: String,
+    /// The bars (`id`, `name` or display) showing it.
+    pub bars: Vec<String>,
+    pub visible: bool,
+    pub text: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tooltip: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub classes: Vec<String>,
+}
+
+/// A bar's state.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct BarState {
+    /// `id`, else `name`, else `bar-<n>`.
+    pub id: String,
+    pub display: String,
+    pub visible: bool,
+    pub mode: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct State {
+    pub version: String,
+    pub protocol: u32,
+    pub config: Option<PathBuf>,
+    pub style: Option<PathBuf>,
+    /// The config or style error shown in the bar, if any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+    pub bars: Vec<BarState>,
+    pub modules: Vec<ModuleState>,
+}
+
+/// A `subscribe` stream line.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Event {
+    /// A module's output changed.
+    Module(ModuleState),
+    /// Config or style reloaded (`error` set when it failed and the last good one stays).
+    Reloaded {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        error: Option<String>,
+    },
+    /// A bar was shown or hidden.
+    Visibility { bar: String, visible: bool },
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -130,6 +221,22 @@ mod tests {
                 mode: "overlay".into(),
             },
             Request::Signal { number: 8 },
+            Request::Protocol,
+            Request::Update {
+                module: Some("battery".into()),
+            },
+            Request::Set {
+                module: "custom/x".into(),
+                value: serde_json::json!({"text": "hi"}),
+            },
+            Request::Action {
+                module: "clock".into(),
+                action: "mode".into(),
+            },
+            Request::List,
+            Request::State,
+            Request::Inspect { bar: None },
+            Request::Subscribe,
         ];
         for req in reqs {
             let line = encode_line(&req);
@@ -148,6 +255,25 @@ mod tests {
         assert_eq!(
             encode_line(&Reply::Ok(Response::Handled)),
             "{\"ok\":\"handled\"}\n"
+        );
+        assert_eq!(
+            encode_line(&Request::Set {
+                module: "custom/x".into(),
+                value: serde_json::json!({"text": "a"})
+            }),
+            "{\"set\":{\"module\":\"custom/x\",\"value\":{\"text\":\"a\"}}}\n"
+        );
+        assert_eq!(
+            encode_line(&Request::Update { module: None }),
+            "{\"update\":{}}\n"
+        );
+        let ev = Event::Visibility {
+            bar: "main".into(),
+            visible: false,
+        };
+        assert_eq!(
+            encode_line(&ev),
+            "{\"visibility\":{\"bar\":\"main\",\"visible\":false}}\n"
         );
     }
 

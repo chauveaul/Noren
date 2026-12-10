@@ -7,6 +7,7 @@
 pub mod app;
 pub mod display;
 pub mod events;
+pub mod input;
 pub mod panel;
 pub mod theme;
 

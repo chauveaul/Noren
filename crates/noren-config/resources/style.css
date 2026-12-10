@@ -1,0 +1,70 @@
+/* noren's default style. Copy it next to your config as style.css to change it. GTK-CSS as
+ * waybar reads it; see docs/css-properties.md for what noren supports. */
+
+* {
+    font-family: "SF Pro Text", "Symbols Nerd Font", sans-serif;
+    font-size: 13px;
+    min-height: 0;
+}
+
+window#waybar {
+    background-color: alpha(@theme_bg_color, 0.72);
+    color: @theme_fg_color;
+    -noren-backdrop-blur: 24px;
+}
+
+window#waybar.hidden {
+    opacity: 0.2;
+}
+
+.modules-left,
+.modules-center,
+.modules-right {
+    margin: 0 8px;
+}
+
+.module {
+    padding: 0 6px;
+    border-radius: 6px;
+}
+
+.module:hover {
+    background-color: alpha(@theme_fg_color, 0.08);
+}
+
+#workspaces button {
+    padding: 0 6px;
+    border-radius: 6px;
+    color: alpha(@theme_fg_color, 0.6);
+}
+
+#workspaces button.focused,
+#workspaces button.active {
+    color: @theme_fg_color;
+    background-color: alpha(@theme_selected_bg_color, 0.35);
+}
+
+#clock {
+    font-weight: 600;
+}
+
+#cpu.warning,
+#battery.warning {
+    color: #ff9f0a;
+}
+
+#cpu.critical,
+#battery.critical:not(.charging) {
+    color: #ff453a;
+}
+
+tooltip {
+    background-color: alpha(@theme_bg_color, 0.95);
+    border: 1px solid alpha(@theme_fg_color, 0.15);
+    border-radius: 8px;
+}
+
+tooltip label {
+    color: @theme_fg_color;
+    padding: 4px;
+}

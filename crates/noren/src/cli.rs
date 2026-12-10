@@ -9,7 +9,8 @@ use clap::{Args, Parser, Subcommand, ValueEnum};
 #[command(
     name = "noren",
     version,
-    about = "A waybar-compatible status bar for macOS"
+    about = "A waybar-compatible status bar for macOS",
+    disable_version_flag = true
 )]
 pub struct Cli {
     /// Config file (default: ~/.config/noren/config, falling back to ~/.config/waybar/config).
@@ -32,6 +33,10 @@ pub struct Cli {
     #[arg(long)]
     pub list_modules: bool,
 
+    /// Print the version (waybar's `-v`).
+    #[arg(short = 'v', long, action = clap::ArgAction::Version)]
+    pub version: (),
+
     #[command(subcommand)]
     pub command: Option<Command>,
 }
@@ -40,6 +45,43 @@ pub struct Cli {
 pub enum Command {
     /// Send a request to the running bar.
     Msg(MsgArgs),
+    /// Check a config (default: the one noren would load) and its style sheet; exits 1 on
+    /// errors.
+    Validate {
+        /// The config to check.
+        path: Option<PathBuf>,
+        /// Treat warnings as errors.
+        #[arg(long)]
+        strict: bool,
+    },
+    /// Print the bundled default config.
+    PrintDefaultConfig,
+    /// Print the bundled default style sheet.
+    PrintDefaultStyle,
+    /// Print the config's JSON Schema (for editor completion: `"$schema"`).
+    PrintSchema,
+    /// Check the environment: config, style, socket, permissions, login shell, displays.
+    Doctor,
+    /// Print shell completions.
+    Completions {
+        #[arg(value_enum)]
+        shell: clap_complete::Shell,
+    },
+    /// Start noren at login (a LaunchAgent).
+    LoginItem {
+        #[command(subcommand)]
+        action: LoginAction,
+    },
+}
+
+#[derive(Debug, Clone, Copy, Subcommand)]
+pub enum LoginAction {
+    /// Install and load the LaunchAgent.
+    Enable,
+    /// Unload and remove it.
+    Disable,
+    /// Say whether it's installed and running.
+    Status,
 }
 
 #[derive(Debug, Args)]
@@ -60,6 +102,8 @@ pub struct MsgArgs {
 pub enum MsgRequest {
     /// Print the running bar's version.
     Version,
+    /// Print the control protocol version.
+    Protocol,
     /// Reload config and style (same as `SIGUSR2`).
     Reload,
     /// Toggle bar visibility (same as `SIGUSR1`).
@@ -82,6 +126,33 @@ pub enum MsgRequest {
     Signal {
         number: u8,
     },
+    /// Re-read modules now: all, or one by name (`battery#bat2`) or type (`battery`).
+    Update {
+        module: Option<String>,
+    },
+    /// Show output on a custom module, as if its script printed it:
+    /// `noren msg set custom/vpn '{"text": "on", "class": "connected"}'`.
+    Set {
+        module: String,
+        /// A JSON object (`text`, `tooltip`, `class`, `alt`, `percentage`), or plain text.
+        value: String,
+    },
+    /// Run a module's internal action (what its `actions` map can name).
+    Action {
+        module: String,
+        action: String,
+    },
+    /// List running modules and what they show.
+    List,
+    /// Print bars and modules as JSON.
+    State,
+    /// Print a bar's style tree (ids, classes, states, sizes) for CSS debugging.
+    Inspect {
+        #[arg(long)]
+        bar: Option<String>,
+    },
+    /// Print one JSON line per module update until interrupted.
+    Subscribe,
 }
 
 /// waybar's log levels, accepted verbatim so `-l warning` keeps working.
@@ -128,6 +199,36 @@ mod tests {
         assert_eq!(cli.log_level, Some(LogLevel::Warning));
         let cli = Cli::try_parse_from(["noren", "--log-level", "warn"]).unwrap();
         assert_eq!(cli.log_level, Some(LogLevel::Warning));
+    }
+
+    #[test]
+    fn parses_new_subcommands() {
+        let cli =
+            Cli::try_parse_from(["noren", "msg", "set", "custom/x", "{\"text\":\"a\"}"]).unwrap();
+        assert!(matches!(
+            cli.command,
+            Some(Command::Msg(MsgArgs {
+                request: MsgRequest::Set { .. },
+                ..
+            }))
+        ));
+        let cli = Cli::try_parse_from(["noren", "validate", "/x/config", "--strict"]).unwrap();
+        assert!(matches!(
+            cli.command,
+            Some(Command::Validate { strict: true, .. })
+        ));
+        let cli = Cli::try_parse_from(["noren", "completions", "zsh"]).unwrap();
+        assert!(matches!(cli.command, Some(Command::Completions { .. })));
+        let cli = Cli::try_parse_from(["noren", "login-item", "enable"]).unwrap();
+        assert!(matches!(
+            cli.command,
+            Some(Command::LoginItem {
+                action: LoginAction::Enable
+            })
+        ));
+        // waybar's -v prints the version.
+        let e = Cli::try_parse_from(["noren", "-v"]).unwrap_err();
+        assert_eq!(e.kind(), clap::error::ErrorKind::DisplayVersion);
     }
 
     #[test]

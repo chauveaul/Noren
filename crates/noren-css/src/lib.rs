@@ -14,6 +14,7 @@
 //! assert_eq!(styles[clock].as_ref().unwrap().padding.left, 8.0);
 //! ```
 
+pub mod anim;
 pub mod color;
 pub mod computed;
 mod error;

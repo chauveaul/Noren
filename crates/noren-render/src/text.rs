@@ -340,8 +340,12 @@ impl TextEngine {
     /// The label's natural size in points, unrotated (what the layout allocates).
     pub fn measure(&mut self, label: &Label, style: &ComputedStyle) -> (f32, f32) {
         let runs = self.runs(label);
-        let shaped = self.shape(&runs, style);
-        let mut w = shaped.width;
+        let (mut w, mut h) = (0.0f64, 0.0f64);
+        for line in markup::split_lines(&runs) {
+            let shaped = self.shape(&line, style);
+            w = w.max(shaped.width);
+            h += shaped.ascent + shaped.descent;
+        }
         let cw = self.char_width(style);
         if let Some(max) = label.max_length {
             w = w.min(max as f64 * cw);
@@ -349,10 +353,7 @@ impl TextEngine {
         if let Some(min) = label.min_length {
             w = w.max(min as f64 * cw);
         }
-        (
-            w.ceil() as f32,
-            (shaped.ascent + shaped.descent).ceil() as f32,
-        )
+        (w.ceil() as f32, h.ceil() as f32)
     }
 
     /// Rasterize the label for a content box `max_width` points wide at `scale`, ellipsizing
@@ -389,15 +390,22 @@ impl TextEngine {
         if let Some(r) = self.cache.get(&key) {
             return r.clone();
         }
-        let mut runs = self.runs(label);
-        let mut shaped = self.shape(&runs, style);
-        if shaped.width > max_width + 0.5 && max_width > 0.0 {
-            runs = markup::ellipsize_to_width(&runs, max_width as f32, |r| {
-                self.shape(r, style).width as f32
-            });
-            shaped = self.shape(&runs, style);
-        }
-        let r = rasterize(&shaped, style, scale);
+        let runs = self.runs(label);
+        // Each line ellipsizes on its own (NORE-179).
+        let lines: Vec<Shaped> = markup::split_lines(&runs)
+            .into_iter()
+            .map(|mut line| {
+                let mut shaped = self.shape(&line, style);
+                if shaped.width > max_width + 0.5 && max_width > 0.0 {
+                    line = markup::ellipsize_to_width(&line, max_width as f32, |r| {
+                        self.shape(r, style).width as f32
+                    });
+                    shaped = self.shape(&line, style);
+                }
+                shaped
+            })
+            .collect();
+        let r = rasterize(&lines, style, scale);
         if self.cache.len() >= CACHE_LIMIT {
             self.cache.clear();
         }
@@ -412,8 +420,13 @@ fn cg(c: Rgba) -> CFRetained<CGColor> {
 
 /// Draw a shaped line into a bitmap (the M0 spike's crisp-text recipe: premultiplied BGRA at
 /// the backing scale, font smoothing and subpixel positioning on).
-fn rasterize(s: &Shaped, style: &ComputedStyle, scale: f64) -> Rendered {
-    let (tw, th) = (s.width.ceil(), (s.ascent + s.descent).ceil());
+fn rasterize(lines: &[Shaped], style: &ComputedStyle, scale: f64) -> Rendered {
+    let tw = lines.iter().map(|s| s.width).fold(0.0, f64::max).ceil();
+    let th = lines
+        .iter()
+        .map(|s| s.ascent + s.descent)
+        .sum::<f64>()
+        .ceil();
     let shadow = style.text_shadow.iter().find(|sh| !sh.inset);
     // Room around the text for its shadow.
     let (pl, pt, pr, pb) = match shadow {
@@ -471,9 +484,36 @@ fn rasterize(s: &Shaped, style: &ComputedStyle, scale: f64) -> Rendered {
     CGContext::scale_ctm(c, scale, scale);
     CGContext::set_should_smooth_fonts(c, true);
     CGContext::set_should_subpixel_position_fonts(c, true);
-    // CoreGraphics is y-up: the baseline sits `descent` above the text box's bottom.
-    let base_x = pl;
-    let baseline = pb + s.descent;
+    // CoreGraphics is y-up: lines go down from the top of the text box.
+    let mut top = pb + th;
+    for s in lines {
+        draw_line(c, &ctx, s, style, shadow, pl, top, scale);
+        top -= s.ascent + s.descent;
+    }
+    let image = CGBitmapContextCreateImage(c);
+    Rendered {
+        image,
+        frame,
+        size: (tw, th),
+    }
+}
+
+/// Draws one shaped line whose box top is at `top` (y-up), with its decorations.
+#[allow(clippy::too_many_arguments)]
+fn draw_line(
+    c: Option<&CGContext>,
+    ctx: &CGContext,
+    s: &Shaped,
+    style: &ComputedStyle,
+    shadow: Option<&noren_css::ComputedShadow>,
+    base_x: f64,
+    top: f64,
+    scale: f64,
+) {
+    let _ = style;
+    let lh = s.ascent + s.descent;
+    let bottom = top - lh;
+    let baseline = bottom + s.descent;
     let x_at = |i: usize| -> CGFloat {
         // SAFETY: valid line; index within the string (CoreText clamps otherwise).
         base_x
@@ -494,8 +534,8 @@ fn rasterize(s: &Shaped, style: &ComputedStyle, scale: f64) -> Rendered {
             CGContext::fill_rect(
                 c,
                 CGRect::new(
-                    objc2_core_foundation::CGPoint::new(x_at(*a), pb),
-                    CGSize::new(x_at(*b) - x_at(*a), th),
+                    objc2_core_foundation::CGPoint::new(x_at(*a), bottom),
+                    CGSize::new(x_at(*b) - x_at(*a), lh),
                 ),
             );
         }
@@ -511,7 +551,7 @@ fn rasterize(s: &Shaped, style: &ComputedStyle, scale: f64) -> Rendered {
     }
     CGContext::set_text_position(c, base_x, baseline);
     // SAFETY: line and context are valid.
-    unsafe { s.line.draw(&ctx) };
+    unsafe { s.line.draw(ctx) };
     CGContext::set_shadow_with_color(c, CGSize::new(0.0, 0.0), 0.0, None);
     for (a, b, kind, color, font) in &s.decos {
         let (x0, x1) = (x_at(*a), x_at(*b));
@@ -541,12 +581,6 @@ fn rasterize(s: &Shaped, style: &ComputedStyle, scale: f64) -> Rendered {
                 ),
             );
         }
-    }
-    let image = CGBitmapContextCreateImage(c);
-    Rendered {
-        image,
-        frame,
-        size: (tw, th),
     }
 }
 

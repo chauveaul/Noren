@@ -45,6 +45,54 @@ pub struct ModuleSlot {
     pub group: Option<usize>,
 }
 
+/// A slider module's nodes.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Slider {
+    /// The module's slot in [`BarModel::modules`].
+    pub slot: usize,
+    pub trough: NodeId,
+    pub highlight: NodeId,
+    pub knob: NodeId,
+    pub vertical: bool,
+}
+
+impl Slider {
+    /// The highlight's length for `value` (0..=1) in a trough whose content box is `trough`
+    /// long with a `knob` long knob.
+    pub fn highlight_len(value: f64, trough: f32, knob: f32) -> f32 {
+        ((trough - knob).max(0.0) * value.clamp(0.0, 1.0) as f32).round()
+    }
+
+    /// The value at `pos` along a trough starting at `start` with content length `len`
+    /// (knob centered on the pointer).
+    pub fn value_at(pos: f32, start: f32, len: f32, knob: f32) -> f64 {
+        let span = (len - knob).max(1.0);
+        (((pos - start - knob / 2.0) / span) as f64).clamp(0.0, 1.0)
+    }
+}
+
+/// A group's drawer: the revealer holding every module but the first.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Drawer {
+    /// The group's slot in [`BarModel::modules`].
+    pub group: usize,
+    /// The first module's slot: it stays visible, and with `click-to-reveal` clicking it
+    /// toggles the drawer.
+    pub leader: usize,
+    /// The `revealer.drawer` node (laid out as a box around one inner `box`).
+    pub revealer: NodeId,
+    pub click_to_reveal: bool,
+    pub duration_ms: u32,
+    /// `start-expanded`, or `reveal-by-default` with `click-to-reveal`.
+    pub start_open: bool,
+    /// `reveal-delay`: hover this long before opening.
+    pub reveal_delay_ms: u32,
+    /// `hide-leader-when-expanded`.
+    pub hide_leader: bool,
+    /// `empty-if-drawer-empty`: the group is `.empty` when the drawer has nothing visible.
+    pub empty_if_drawer_empty: bool,
+}
+
 /// A bar's model: its node tree and how to lay it out.
 #[derive(Debug)]
 pub struct BarModel {
@@ -52,6 +100,10 @@ pub struct BarModel {
     pub props: Vec<NodeProps>,
     pub spec: BarSpec,
     pub modules: Vec<ModuleSlot>,
+    /// Groups with a `drawer`.
+    pub drawers: Vec<Drawer>,
+    /// `…/slider` modules.
+    pub sliders: Vec<Slider>,
     pub geometry: BarGeometry,
     /// The `.notch-gap` node, present while the layout splits.
     pub notch_gap: Option<NodeId>,
@@ -76,6 +128,8 @@ struct Builder<'a> {
     tree: StyleTree,
     props: Vec<NodeProps>,
     modules: Vec<ModuleSlot>,
+    drawers: Vec<Drawer>,
+    sliders: Vec<Slider>,
     warnings: Vec<String>,
     vertical: bool,
 }
@@ -122,6 +176,150 @@ impl Builder<'_> {
         }
     }
 
+    /// A group with a `drawer` (NORE-390): the first module stays, the rest sit in a
+    /// `revealer.drawer` box (after the leader with `transition-left-to-right`, the default,
+    /// before it otherwise), each with `children-class` (default `drawer-child`).
+    #[allow(clippy::too_many_arguments)]
+    fn add_drawer(
+        &mut self,
+        b: NodeId,
+        group: usize,
+        drawer: &Value,
+        list: &[Value],
+        section: Section,
+        vertical: bool,
+        depth: usize,
+    ) {
+        let flag = |k: &str| drawer.get(k).and_then(Value::as_bool).unwrap_or(false);
+        let ltr = drawer
+            .get("transition-left-to-right")
+            .and_then(Value::as_bool)
+            .unwrap_or(true);
+        let child_class = drawer
+            .get("children-class")
+            .and_then(Value::as_str)
+            .unwrap_or("drawer-child")
+            .to_string();
+        let leader = Value::Array(vec![list[0].clone()]);
+        let rest = Value::Array(list[1..].to_vec());
+        if ltr {
+            self.add_modules(b, &leader, section, vertical, Some(group), depth + 1);
+        }
+        // GTK: `revealer.drawer > box`, the revealer packed into the group's box.
+        let revealer = self.tree.append(b, "revealer");
+        self.tree.set_classes(revealer, &["drawer"]);
+        self.props_mut(revealer).kind = NodeKind::Box {
+            vertical,
+            spacing: 0.0,
+        };
+        let inner = self.boxed(revealer, vertical, 0.0);
+        if !ltr {
+            self.add_modules(b, &leader, section, vertical, Some(group), depth + 1);
+        }
+        let leader_slot = self
+            .modules
+            .iter()
+            .rposition(|m| m.group == Some(group))
+            .unwrap_or(group);
+        let first_child = self.modules.len();
+        self.add_modules(inner, &rest, section, vertical, Some(group), depth + 1);
+        for m in &self.modules[first_child..] {
+            if m.group == Some(group) {
+                self.tree.add_class(m.node, &child_class);
+            }
+        }
+        self.props_mut(revealer).visible = false;
+        self.drawers.push(Drawer {
+            group,
+            leader: leader_slot,
+            revealer,
+            click_to_reveal: drawer
+                .get("click-to-reveal")
+                .and_then(Value::as_bool)
+                .unwrap_or(false),
+            duration_ms: drawer
+                .get("transition-duration")
+                .and_then(Value::as_u64)
+                .unwrap_or(500) as u32,
+            start_open: flag("start-expanded")
+                || (flag("click-to-reveal") && flag("reveal-by-default")),
+            reveal_delay_ms: drawer
+                .get("reveal-delay")
+                .and_then(Value::as_u64)
+                .unwrap_or(0) as u32,
+            hide_leader: flag("hide-leader-when-expanded"),
+            empty_if_drawer_empty: flag("empty-if-drawer-empty"),
+        });
+    }
+
+    /// A `…/slider` module (NORE-187): GTK's `scale#<id>.module > contents > trough >
+    /// [highlight, slider]`. The highlight's length follows the value; the slider (knob)
+    /// follows the highlight.
+    #[allow(clippy::too_many_arguments)]
+    fn add_slider(
+        &mut self,
+        wrapper: NodeId,
+        name: &str,
+        kind: &str,
+        instance: Option<&str>,
+        section: Section,
+        group: Option<usize>,
+        module_config: &Value,
+    ) {
+        let vertical = module_config.get("orientation").and_then(Value::as_str) == Some("vertical");
+        let scale = self.tree.append(wrapper, "scale");
+        // waybar names these `pulseaudio-slider`, `backlight-slider`.
+        self.tree.set_id(scale, Some(&kind.replace('/', "-")));
+        let mut classes = vec!["module", if vertical { "vertical" } else { "horizontal" }];
+        classes.extend(instance);
+        self.tree.set_classes(scale, &classes);
+        self.props_mut(scale).kind = NodeKind::Box {
+            vertical,
+            spacing: 0.0,
+        };
+        let contents = self.tree.append(scale, "contents");
+        let p = self.props_mut(contents);
+        p.kind = NodeKind::Box {
+            vertical,
+            spacing: 0.0,
+        };
+        p.center = true;
+        p.expand = true;
+        let trough = self.tree.append(contents, "trough");
+        self.props_mut(trough).kind = NodeKind::Box {
+            vertical,
+            spacing: 0.0,
+        };
+        let highlight = self.tree.append(trough, "highlight");
+        let p = self.props_mut(highlight);
+        p.kind = NodeKind::Box {
+            vertical,
+            spacing: 0.0,
+        };
+        p.reveal = Some(0.0);
+        p.expand = true;
+        let knob = self.tree.append(trough, "slider");
+        self.props_mut(knob).kind = NodeKind::Box {
+            vertical,
+            spacing: 0.0,
+        };
+        self.modules.push(ModuleSlot {
+            name: name.into(),
+            kind: kind.into(),
+            section,
+            wrapper,
+            node: scale,
+            group,
+        });
+        self.sliders.push(Slider {
+            slot: self.modules.len() - 1,
+            trough,
+            highlight,
+            knob,
+            vertical,
+        });
+    }
+
     fn add_module(
         &mut self,
         parent: NodeId,
@@ -131,10 +329,8 @@ impl Builder<'_> {
         group: Option<usize>,
         depth: usize,
     ) {
-        let (kind, instance) = match name.split_once('#') {
-            Some((k, i)) => (k, Some(i)),
-            None => (name, None),
-        };
+        let r = crate::ModuleRef::parse(name);
+        let (kind, instance) = (r.kind, r.instance);
         let module_config = self.config.get(name).cloned().unwrap_or(Value::Null);
         let wrapper = self.tree.append(parent, "widget");
         let p = self.props_mut(wrapper);
@@ -148,7 +344,7 @@ impl Builder<'_> {
             .unwrap_or(0) as i32;
         let index = self.modules.len();
 
-        if let Some(group_name) = kind.strip_prefix("group/") {
+        if let (true, Some(group_name)) = (r.is_group(), r.user_name()) {
             if depth >= MAX_GROUP_DEPTH {
                 self.warnings.push(format!(
                     "{name}: groups nested deeper than {MAX_GROUP_DEPTH}; ignoring"
@@ -196,7 +392,27 @@ impl Builder<'_> {
             if children.as_array().is_some_and(|a| !a.is_empty()) {
                 self.tree.remove_class(b, "empty");
             }
+            if let (Some(drawer), Some(list)) = (
+                module_config.get("drawer").filter(|d| d.is_object()),
+                children.as_array().filter(|a| !a.is_empty()),
+            ) {
+                self.add_drawer(b, index, drawer, list, section, vertical, depth);
+                return;
+            }
             self.add_modules(b, &children, section, vertical, Some(index), depth + 1);
+            return;
+        }
+
+        if kind.ends_with("/slider") {
+            self.add_slider(
+                wrapper,
+                name,
+                kind,
+                instance,
+                section,
+                group,
+                &module_config,
+            );
             return;
         }
 
@@ -234,17 +450,21 @@ impl BarModel {
             tree: StyleTree::new(),
             props: vec![],
             modules: vec![],
+            drawers: vec![],
+            sliders: vec![],
             warnings,
             vertical,
         };
 
         let window = b.tree.add_root("window");
         b.tree.set_id(window, Some("waybar"));
+        // The connector may be a compositor's name with spaces (makiwm uses the display name).
         let mut classes = vec![
             geometry.position.css_class().to_string(),
-            display.connector.clone(),
+            css_class_name(&display.connector),
             css_class_name(&display.name),
         ];
+        classes.dedup();
         if let Some(name) = config.get("name").and_then(Value::as_str) {
             classes.push(name.to_string());
         }
@@ -323,6 +543,8 @@ impl BarModel {
             props,
             spec,
             modules: b.modules,
+            drawers: b.drawers,
+            sliders: b.sliders,
             geometry,
             notch_gap: None,
             warnings: b.warnings,
@@ -484,5 +706,60 @@ mod tests {
             "recursion is bounded: {:?}",
             m.warnings
         );
+    }
+
+    #[test]
+    fn drawers() {
+        let config = json!({
+            "modules-right": ["group/hw"],
+            "group/hw": {"orientation": "inherit", "modules": ["cpu", "memory", "disk"],
+                "drawer": {"children-class": "kid", "transition-duration": 300}},
+        });
+        let m = BarModel::new(&config, &macbook());
+        assert_eq!(m.drawers.len(), 1);
+        let d = &m.drawers[0];
+        assert_eq!(m.modules[d.group].name, "group/hw");
+        assert_eq!(m.modules[d.leader].name, "cpu");
+        assert_eq!(d.duration_ms, 300);
+        assert!(!d.start_open && !d.hide_leader);
+        assert!(!m.props[d.revealer].visible);
+        assert_eq!(m.tree.describe(d.revealer), "revealer.drawer");
+        let mem = m.modules.iter().find(|x| x.name == "memory").unwrap();
+        assert!(m.tree.has_class(mem.node, "kid"));
+        let inner = m.tree.parent(mem.wrapper).unwrap();
+        assert_eq!(m.tree.parent(inner), Some(d.revealer));
+        let cpu = &m.modules[d.leader];
+        assert!(!m.tree.has_class(cpu.node, "kid"));
+        // Right to left: the revealer comes first.
+        let config = json!({
+            "modules-left": ["group/g"],
+            "group/g": {"modules": ["a", "b"], "drawer": {"transition-left-to-right": false}},
+        });
+        let m = BarModel::new(&config, &macbook());
+        let d = &m.drawers[0];
+        let group_box = m.modules[d.group].node;
+        assert_eq!(m.tree.children(group_box)[0], d.revealer);
+        assert!(m.tree.has_class(
+            m.modules.iter().find(|x| x.name == "b").unwrap().node,
+            "drawer-child"
+        ));
+    }
+
+    #[test]
+    fn sliders() {
+        let config = json!({"modules-right": ["pulseaudio/slider"]});
+        let m = BarModel::new(&config, &macbook());
+        let sl = m.sliders[0];
+        let slot = &m.modules[sl.slot];
+        assert_eq!(
+            m.tree.describe(slot.node),
+            "scale#pulseaudio-slider.module.horizontal"
+        );
+        assert_eq!(m.tree.describe(sl.trough), "trough");
+        assert_eq!(m.tree.children(sl.trough), &[sl.highlight, sl.knob]);
+        assert_eq!(Slider::highlight_len(0.5, 110.0, 10.0), 50.0);
+        assert_eq!(Slider::highlight_len(2.0, 110.0, 10.0), 100.0);
+        assert_eq!(Slider::value_at(55.0, 0.0, 110.0, 10.0), 0.5);
+        assert_eq!(Slider::value_at(-5.0, 0.0, 110.0, 10.0), 0.0);
     }
 }
