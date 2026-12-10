@@ -185,6 +185,7 @@ fn show(app: &mut App, target: (usize, NodeId)) {
                     max_length: None,
                     align: None,
                     rotate: 0,
+                    ..Default::default()
                 },
             );
             let st = |n: NodeId| styles.get(n).cloned().flatten().unwrap_or_default();

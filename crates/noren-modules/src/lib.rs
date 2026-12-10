@@ -5,14 +5,32 @@
 //! label modules share ([`label`]) live here too. Module types without an implementation yet
 //! are still registered, so configs naming them validate; the host shows a placeholder.
 
+#[cfg(feature = "audio")]
+pub mod audio;
+#[cfg(feature = "power")]
+pub mod battery;
+#[cfg(feature = "clock")]
+pub mod clock;
 pub mod exec;
 pub mod label;
+#[cfg(feature = "network")]
+pub mod network;
 pub mod niri;
+pub mod rewrite;
 pub mod runtime;
 pub mod schedule;
+#[cfg(feature = "system")]
+pub mod system;
+pub mod time;
+#[cfg(feature = "tray")]
+pub mod tray;
 
 #[cfg(feature = "scripting")]
 pub mod custom;
+#[cfg(feature = "wm-makiwm")]
+pub mod niri_window;
+#[cfg(feature = "wm-makiwm")]
+pub mod niri_workspaces;
 #[cfg(test)]
 mod template;
 
@@ -56,12 +74,91 @@ pub fn find(name: &str) -> Option<&'static ModuleInfo> {
 
 /// The implemented module types.
 const IMPLEMENTED: &[Registration] = &[
+    #[cfg(feature = "clock")]
+    Registration {
+        kind: "clock",
+        instancing: runtime::Instancing::Shared,
+        factory: clock::create,
+    },
+    #[cfg(feature = "system")]
+    Registration {
+        kind: "cpu",
+        instancing: runtime::Instancing::Shared,
+        factory: system::create_cpu,
+    },
+    #[cfg(feature = "system")]
+    Registration {
+        kind: "memory",
+        instancing: runtime::Instancing::Shared,
+        factory: system::create_memory,
+    },
+    #[cfg(feature = "system")]
+    Registration {
+        kind: "load",
+        instancing: runtime::Instancing::Shared,
+        factory: system::create_load,
+    },
+    #[cfg(feature = "system")]
+    Registration {
+        kind: "disk",
+        instancing: runtime::Instancing::Shared,
+        factory: system::create_disk,
+    },
+    #[cfg(feature = "audio")]
+    Registration {
+        kind: "pulseaudio",
+        instancing: runtime::Instancing::Shared,
+        factory: audio::create,
+    },
+    #[cfg(feature = "audio")]
+    Registration {
+        kind: "wireplumber",
+        instancing: runtime::Instancing::Shared,
+        factory: audio::create,
+    },
+    #[cfg(feature = "audio")]
+    Registration {
+        kind: "pulseaudio/slider",
+        instancing: runtime::Instancing::Shared,
+        factory: audio::create_slider,
+    },
+    #[cfg(feature = "tray")]
+    Registration {
+        kind: "tray",
+        instancing: runtime::Instancing::Shared,
+        factory: tray::create,
+    },
+    #[cfg(feature = "network")]
+    Registration {
+        kind: "network",
+        instancing: runtime::Instancing::Shared,
+        factory: network::create,
+    },
+    #[cfg(feature = "power")]
+    Registration {
+        kind: "battery",
+        instancing: runtime::Instancing::Shared,
+        factory: battery::create,
+    },
     #[cfg(feature = "scripting")]
     Registration {
         kind: "custom",
         // waybar runs one script per bar, and scripts read `$WAYBAR_OUTPUT_NAME`.
         instancing: runtime::Instancing::PerOutput,
         factory: custom::create,
+    },
+    #[cfg(feature = "wm-makiwm")]
+    Registration {
+        kind: "niri/workspaces",
+        // Each bar shows its own output's workspaces.
+        instancing: runtime::Instancing::PerOutput,
+        factory: niri_workspaces::create,
+    },
+    #[cfg(feature = "wm-makiwm")]
+    Registration {
+        kind: "niri/window",
+        instancing: runtime::Instancing::PerOutput,
+        factory: niri_window::create,
     },
 ];
 

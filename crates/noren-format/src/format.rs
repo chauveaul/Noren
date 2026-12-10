@@ -44,6 +44,150 @@ pub enum Value<'a> {
         at: DateTime<FixedOffset>,
         zone: Option<Cow<'a, str>>,
     },
+    /// waybar's `pow_format`: a quantity shown with an SI or binary prefix (`1.2MiB`,
+    /// `340kb`), with its own spec (`{:>}`, `{:=}`, `{:M}`, `{:Gu}`, `{:#3}`, `{:i}`).
+    Pow(Pow),
+}
+
+/// The value behind [`Value::Pow`].
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Pow {
+    pub value: i64,
+    pub unit: String,
+    /// Powers of 1024 (with `Ki`, `Mi`) rather than 1000.
+    pub binary: bool,
+    /// No decimal when the value divides evenly.
+    pub skip_decimal: bool,
+    /// Below this power, no decimal.
+    pub min_pow_for_decimal: i32,
+}
+
+impl Pow {
+    pub fn new(value: i64, unit: &str, binary: bool) -> Self {
+        Pow {
+            value,
+            unit: unit.to_string(),
+            binary,
+            ..Default::default()
+        }
+    }
+}
+
+impl From<Pow> for Value<'_> {
+    fn from(p: Pow) -> Self {
+        Value::Pow(p)
+    }
+}
+
+/// Renders a [`Pow`] with its spec text (what follows `:`), as waybar's formatter does.
+pub fn format_pow(p: &Pow, spec: &str) -> Result<String, FormatError> {
+    let mut chars = spec.chars().peekable();
+    let align = match chars.peek() {
+        Some(c @ ('>' | '<' | '=')) => {
+            let c = *c;
+            chars.next();
+            Some(c)
+        }
+        _ => None,
+    };
+    let (mut scale, mut unit_pref, mut base_pref, mut force_int, mut width) =
+        (None, None, None, false, 0usize);
+    let mut digits = String::new();
+    for c in chars {
+        match c {
+            '#' | 'k' | 'M' | 'G' | 'T' | 'P' => scale = Some(c),
+            'u' | 'U' => unit_pref = Some(c),
+            'b' | 'B' => base_pref = Some(c),
+            'i' => force_int = true,
+            '0'..='9' => digits.push(c),
+            _ => return fail("invalid format spec for a size"),
+        }
+    }
+    if !digits.is_empty() {
+        width = digits.parse().unwrap_or(0);
+    }
+    const UNITS: [&str; 6] = ["", "k", "M", "G", "T", "P"];
+    let binary = match base_pref {
+        Some('B') => true,
+        Some('b') => false,
+        _ => p.binary,
+    };
+    let base: f64 = if binary { 1024.0 } else { 1000.0 };
+    let mut div: i64 = 1;
+    let mut fraction = p.value as f64;
+    let pow = match scale {
+        Some(sc) => {
+            let pow = "#kMGTP".find(sc).unwrap_or(0);
+            for _ in 0..pow {
+                div = div.saturating_mul(base as i64);
+            }
+            fraction /= div as f64;
+            pow
+        }
+        None => {
+            let mut pow = 0;
+            while pow + 1 < UNITS.len() && fraction / base >= 1.0 {
+                fraction /= base;
+                div = div.saturating_mul(base as i64);
+                pow += 1;
+            }
+            pow
+        }
+    };
+    let mut precision = if force_int || (p.skip_decimal && div != 0 && p.value % div == 0) {
+        0
+    } else {
+        1
+    };
+    if !force_int && scale.is_none() && (pow as i32) < p.min_pow_for_decimal {
+        precision = 0;
+    }
+    let hide_unit = unit_pref == Some('u') || (unit_pref.is_none() && scale.is_some());
+    let prefix = if scale.is_some() {
+        String::new()
+    } else {
+        format!("{}{}", UNITS[pow], if binary && pow > 0 { "i" } else { "" })
+    };
+    let unit = if hide_unit { "" } else { p.unit.as_str() };
+    let number_width = 3 + precision + usize::from(precision != 0) + usize::from(binary);
+    let prefix_col = if scale.is_some() {
+        0
+    } else {
+        1 + usize::from(binary)
+    };
+    let max_width = number_width + prefix_col + unit.chars().count();
+    let fixed = scale.is_some() && width > 0;
+    let mut number = format!("{fraction:.precision$}");
+    if fixed && number.len() > width {
+        number = "#".repeat(width);
+    }
+    let padding = if scale.is_none() && pow == 0 {
+        if binary {
+            "  "
+        } else {
+            " "
+        }
+    } else {
+        ""
+    };
+    Ok(match align {
+        Some('=') => {
+            let w = if fixed { width } else { number_width };
+            format!("{number:<w$}{padding}{prefix}{unit}")
+        }
+        _ => {
+            let body = if fixed {
+                format!("{number:>width$}{prefix}{unit}")
+            } else {
+                format!("{number}{prefix}{unit}")
+            };
+            match align {
+                Some('>') => format!("{body:>max_width$}"),
+                Some('<') => format!("{body:<max_width$}"),
+                _ => body,
+            }
+        }
+    })
 }
 
 macro_rules! int_from {
@@ -204,6 +348,10 @@ struct Spec {
     ty: Option<char>,
     /// Set for chrono specs (`%H:%M`), with `%E`/`%O` modifiers already removed.
     chrono: Option<Box<str>>,
+    /// The spec as written, for [`Value::Pow`], which has its own grammar.
+    raw: Box<str>,
+    /// The spec only makes sense for a size (`{:Mu}`).
+    size_only: bool,
 }
 
 impl Default for Spec {
@@ -219,6 +367,8 @@ impl Default for Spec {
             locale: false,
             ty: None,
             chrono: None,
+            raw: "".into(),
+            size_only: false,
         }
     }
 }
@@ -584,6 +734,28 @@ impl<'s> Parser<'s> {
 
     /// The format spec after `:`, up to (not including) the closing `}`.
     fn spec(&mut self) -> Result<Spec, FormatError> {
+        let start = self.pos;
+        let rest = &self.src[start..];
+        let raw = &rest[..rest.find('}').unwrap_or(rest.len())];
+        match self.std_spec() {
+            Ok(mut spec) => {
+                spec.raw = raw.into();
+                Ok(spec)
+            }
+            // waybar's size formatter has its own spec grammar.
+            Err(_) if is_pow_spec(raw) => {
+                self.pos = start + raw.len();
+                Ok(Spec {
+                    raw: raw.into(),
+                    size_only: true,
+                    ..Spec::default()
+                })
+            }
+            Err(e) => Err(e),
+        }
+    }
+
+    fn std_spec(&mut self) -> Result<Spec, FormatError> {
         let mut spec = Spec::default();
         // A chrono spec is anything with a `%` conversion before the closing brace.
         let rest = &self.src[self.pos..];
@@ -665,6 +837,11 @@ impl<'s> Parser<'s> {
     }
 }
 
+fn is_pow_spec(s: &str) -> bool {
+    let body = s.strip_prefix(['>', '<', '=']).unwrap_or(s);
+    body.chars().all(|c| "#kMGTPuUbBi0123456789".contains(c))
+}
+
 /// Drops the `E`/`O` modifiers (`%Ey`, `%OH`): they only change output in locales with
 /// alternative numerals, which chrono doesn't have.
 fn strip_modifiers(spec: &str) -> String {
@@ -742,6 +919,13 @@ fn format_value(
     precision: Option<usize>,
     locale: Option<Locale>,
 ) -> Result<(), FormatError> {
+    if let Value::Pow(p) = v {
+        out.push_str(&format_pow(p, &spec.raw)?);
+        return Ok(());
+    }
+    if spec.size_only {
+        return fail("size spec on an argument that is not a size");
+    }
     if let Some(cf) = &spec.chrono {
         let Value::Time { at, zone } = v else {
             return fail("chrono spec on an argument that is not a time");
@@ -765,6 +949,7 @@ fn format_value(
         },
         Value::Int(n) => format_int(out, *n, spec, width, precision),
         Value::Float(f) => format_float(out, *f, spec, width, precision),
+        Value::Pow(_) => unreachable!("handled above"),
         Value::Time { at, zone } => {
             if spec.sign.is_some() || spec.alt || spec.zero || spec.ty.is_some() {
                 return fail("invalid format spec for a time");
@@ -1012,6 +1197,79 @@ fn format_float(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // waybar's test/utils/format.cpp, case for case.
+    #[test]
+    fn pow_format_matches_waybar() {
+        let a = |spec: &str| {
+            FormatString::parse(&format!("{{:{spec}}}"))
+                .unwrap()
+                .render(&Args::new().positional(Pow::new(1536, "B", true)))
+        };
+        let b = |spec: &str| {
+            FormatString::parse(&format!("{{:{spec}}}"))
+                .unwrap()
+                .render(&Args::new().positional(Pow::new(1_500_000, "b/s", false)))
+        };
+        let plain = |p: Pow| FormatString::new("{}").render(&Args::new().positional(p));
+        assert_eq!(plain(Pow::new(1536, "B", true)), "1.5kiB");
+        assert_eq!(plain(Pow::new(1_500_000, "b/s", false)), "1.5Mb/s");
+        assert_eq!(plain(Pow::new(500, "B", false)), "500.0B");
+        for (spec, want) in [
+            ("u", "1.5ki"),
+            ("U", "1.5kiB"),
+            ("i", "2kiB"),
+            ("iu", "2ki"),
+            ("#", "1536.0"),
+            ("#U", "1536.0B"),
+            ("#i", "1536"),
+            ("k", "1.5"),
+            ("kU", "1.5B"),
+            ("ki", "2"),
+            ("M", "0.0"),
+            ("MU", "0.0B"),
+            ("b", "1.5kB"),
+            ("bu", "1.5k"),
+            ("b#", "1536.0"),
+            ("=3#", "###"),
+            ("=6#", "1536.0"),
+            ("=3#U", "###B"),
+            ("=6#U", "1536.0B"),
+            ("=#3", "###"),
+            (">u", "   1.5ki"),
+            (">", "   1.5kiB"),
+            ("<", "1.5kiB   "),
+            ("=", "1.5   kiB"),
+            (">9", "   1.5kiB"),
+        ] {
+            assert_eq!(a(spec), want, "{{:{spec}}} of 1536 B");
+        }
+        for (spec, want) in [
+            ("u", "1.5M"),
+            ("U", "1.5Mb/s"),
+            ("i", "2Mb/s"),
+            ("#", "1500000.0"),
+            ("#U", "1500000.0b/s"),
+            ("k", "1500.0"),
+            ("kU", "1500.0b/s"),
+            ("ki", "1500"),
+            ("G", "0.0"),
+            ("B", "1.4Mib/s"),
+            ("Bu", "1.4Mi"),
+            ("Bk", "1464.8"),
+            ("BkU", "1464.8b/s"),
+            ("=4k#", "####"),
+            ("=6kiU", "1500  b/s"),
+            (">ki", "1500"),
+        ] {
+            assert_eq!(b(spec), want, "{{:{spec}}} of 1.5 Mb/s");
+        }
+        // A size spec on anything else is an error, not a crash.
+        assert!(FormatString::parse("{:Mu}")
+            .unwrap()
+            .try_render(&Args::new().positional(3))
+            .is_err());
+    }
 
     #[test]
     fn modifiers_are_dropped() {

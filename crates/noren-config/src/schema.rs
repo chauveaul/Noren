@@ -135,7 +135,18 @@ fn module_types<'a>(key: &str, info: &'a OptionInfo) -> &'a [String] {
 const NOREN_MODULE_KEYS: &[(&str, &[&str])] = &[
     ("network", &["essid-fallback", "essid-map"]),
     ("temperature", &["sensor", "aggregate"]),
-    ("tray", &["show-system-items", "icons"]),
+    (
+        "tray",
+        &[
+            "show-system-items",
+            "icons",
+            "ignore",
+            "order",
+            "icon-interval",
+            "chooser",
+            "chooser-position",
+        ],
+    ),
     // waybar options its man pages leave out.
     ("clock", &["calendar"]),
 ];

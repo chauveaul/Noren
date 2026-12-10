@@ -30,6 +30,9 @@ use crate::paint::{self, Insets, PathOp, Radii};
 use crate::text::{Label, TextEngine};
 
 struct NodeLayers {
+    /// The node's parent when the layer was attached: node ids are reused, so a node that
+    /// comes back under another parent gets its layer moved.
+    parent: Option<NodeId>,
     base: Retained<CALayer>,
     deco: Retained<CALayer>,
     text: Option<Retained<CALayer>>,
@@ -133,6 +136,7 @@ impl Renderer {
                 base.addSublayer(&deco);
                 parent_layer.addSublayer(&base);
                 NodeLayers {
+                    parent,
                     base,
                     deco,
                     text: None,
@@ -140,6 +144,11 @@ impl Renderer {
                     deco_key: None,
                 }
             });
+            if layers.parent != parent {
+                layers.base.removeFromSuperlayer();
+                parent_layer.addSublayer(&layers.base);
+                layers.parent = parent;
+            }
             let (w, h) = (rect.w, rect.h);
             layers.base.setHidden(false);
             layers.base.setMasksToBounds(layout.clips.contains(&node));
@@ -195,7 +204,24 @@ impl Renderer {
                         layers.base.addSublayer(&t);
                         t
                     });
-                    place_text(t, label, style, w, h, text, scale);
+                    match &label.image {
+                        Some(src) => {
+                            let side = label.image_size.unwrap_or(style.font_size);
+                            let aspect = label.image_aspect.unwrap_or(1.0).max(0.05);
+                            let img = self.images.icon(src, side, aspect, scale, style.color);
+                            place_image(
+                                t,
+                                img.as_ref(),
+                                side as f64,
+                                aspect as f64,
+                                style,
+                                w,
+                                h,
+                                scale,
+                            );
+                        }
+                        None => place_text(t, label, style, w, h, text, scale),
+                    }
                 }
                 None => {
                     if let Some(t) = layers.text.take() {
@@ -388,9 +414,11 @@ fn build_deco(
     scale: f64,
     mut image: impl FnMut(&ComputedImage) -> Option<CFRetained<CGImage>>,
 ) {
-    // SAFETY: `sublayers` returns a copy of the array, so removing while iterating is fine.
+    // `sublayers` can hand back the layer's live array, and removing a layer mutates it, so
+    // copy the layers out before removing them (enumerating while mutating aborts).
+    // SAFETY: `deco` is a live layer used on the main thread.
     if let Some(subs) = unsafe { deco.sublayers() } {
-        for l in subs.iter() {
+        for l in subs.to_vec() {
             l.removeFromSuperlayer();
         }
     }
@@ -726,6 +754,43 @@ fn set_stops(
 
 /// Size and place the label's bitmap in its content box: `align` horizontally (GTK xalign,
 /// default centered), centered vertically, rotated by `rotate`.
+/// An image leaf: `img` as a `side`-point square centered in the content box.
+fn place_image(
+    t: &CALayer,
+    img: Option<&CFRetained<CGImage>>,
+    side: f64,
+    aspect: f64,
+    s: &ComputedStyle,
+    w: f64,
+    h: f64,
+    scale: f64,
+) {
+    match img {
+        // SAFETY: a CGImage is a valid `contents` value.
+        Some(img) => unsafe { t.setContents(Some(as_obj(img))) },
+        // SAFETY: clearing contents.
+        None => unsafe { t.setContents(None) },
+    }
+    t.setContentsScale(scale);
+    // SAFETY: a CoreAnimation constant.
+    t.setContentsGravity(unsafe { kCAGravityResizeAspect });
+    t.setAffineTransform(CGAffineTransform {
+        a: 1.0,
+        b: 0.0,
+        c: 0.0,
+        d: 1.0,
+        tx: 0.0,
+        ty: 0.0,
+    });
+    let cx = s.border_width.left as f64 + s.padding.left as f64;
+    let cy = s.border_width.top as f64 + s.padding.top as f64;
+    let cw = (w - cx - s.border_width.right as f64 - s.padding.right as f64).max(0.0);
+    let ch = (h - cy - s.border_width.bottom as f64 - s.padding.bottom as f64).max(0.0);
+    let side = side.min(cw / aspect).min(ch).max(0.0);
+    t.setBounds(cg_rect(0.0, 0.0, side * aspect, side));
+    t.setPosition(CGPoint::new(cx + cw / 2.0, cy + ch / 2.0));
+}
+
 fn place_text(
     t: &CALayer,
     label: &Label,
@@ -785,4 +850,25 @@ fn place_text(
         ty: 0.0,
     });
     t.setMasksToBounds(false);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Rebuilding a node's decorations removes the old layers without enumerating the
+    /// array it mutates (this aborted with "mutation detected during enumeration").
+    #[test]
+    fn rebuilding_decorations_replaces_old_layers() {
+        let deco = CALayer::new();
+        for _ in 0..3 {
+            deco.addSublayer(&CALayer::new());
+        }
+        let s = ComputedStyle::default();
+        let radii = paint::corner_radii(&s.border_radius, 40.0, 20.0, s.font_size);
+        build_deco(&deco, &s, 40.0, 20.0, &radii, 2.0, |_| None);
+        // SAFETY: a live layer.
+        let left = unsafe { deco.sublayers() }.map_or(0, |a| a.count());
+        assert_eq!(left, 0);
+    }
 }

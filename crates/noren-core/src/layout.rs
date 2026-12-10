@@ -41,6 +41,9 @@ pub struct NodeProps {
     pub reveal: Option<f32>,
     /// Centered on the parent's cross axis instead of stretched (a scale's `contents`).
     pub center: bool,
+    /// A widget inside a module (a tray icon) that the overflow pass drops, innermost first,
+    /// before it hides any whole module.
+    pub droppable: bool,
 }
 
 impl Default for NodeProps {
@@ -56,6 +59,7 @@ impl Default for NodeProps {
             rotate: 0,
             reveal: None,
             center: false,
+            droppable: false,
         }
     }
 }
@@ -742,6 +746,29 @@ pub fn layout(
 /// The module to hide next from these sections: lowest priority first, then innermost
 /// (closest to the notch). `inner_is_end`: the section's notch side is its end.
 fn pick_victim(i: &Inputs, sections: &[(NodeId, bool)]) -> Option<NodeId> {
+    // Droppable widgets go first, innermost first.
+    for &(section, inner_is_end) in sections {
+        let mut found = vec![];
+        let mut stack: Vec<NodeId> = i.tree.children(section).iter().rev().copied().collect();
+        while let Some(n) = stack.pop() {
+            if !i.visible(n) {
+                continue;
+            }
+            if i.props(n).droppable {
+                found.push(n);
+            } else {
+                stack.extend(i.tree.children(n).iter().rev().copied());
+            }
+        }
+        let pick = if inner_is_end {
+            found.last()
+        } else {
+            found.first()
+        };
+        if let Some(&n) = pick {
+            return Some(n);
+        }
+    }
     let mut best: Option<(i32, usize, NodeId)> = None;
     let mut rank = 0usize;
     for &(section, inner_is_end) in sections {
@@ -1016,6 +1043,34 @@ mod tests {
         let l = b.run((1800.0, 38.0));
         assert_eq!(l.overflowed, vec![b.modules["a"], b.modules["c"]]);
         assert!(l.rect(b.modules["d"]).is_some());
+    }
+
+    #[test]
+    fn notch_overflow_drops_widgets_before_modules() {
+        let mut b = bar(CSS, &[], &[], &[("a", 200.0), ("b", 200.0), ("c", 0.0)]);
+        b.spec.center = None;
+        b.spec.split = Some(Split {
+            gap: (790.0, 1010.0),
+            margin: 80.0,
+            max_segment: Some(600.0),
+            center: NotchCenter::Right,
+        });
+        // Three 80 pt icons inside "c" (the tray), the last one kept (the chooser).
+        let c = b.modules["c"];
+        let icons: Vec<NodeId> = (0..3).map(|_| b.tree.append(c, "image")).collect();
+        for (k, &n) in icons.iter().enumerate() {
+            b.props[n].kind = NodeKind::Leaf;
+            b.props[n].droppable = k < 2;
+            b.widths.insert(n, 80.0);
+        }
+        let styler = Styler::new(Stylesheet::parse(CSS, None), ColorScheme::Dark);
+        styler.restyle(&mut b.tree, &mut b.styles);
+        let l = b.run((1800.0, 38.0));
+        // Icons go first (innermost: leftmost on the right side), and no module is hidden.
+        assert!(!l.overflowed.contains(&b.modules["a"]));
+        assert!(!l.overflowed.contains(&c));
+        assert_eq!(l.overflowed.first(), Some(&icons[0]));
+        assert!(l.rect(icons[2]).is_some(), "the kept widget stays");
     }
 
     #[test]

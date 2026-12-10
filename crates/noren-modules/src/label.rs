@@ -316,6 +316,7 @@ impl LabelState {
             classes,
             bar_classes: vec![],
             value: None,
+            ..Default::default()
         }
     }
 }

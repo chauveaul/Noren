@@ -286,6 +286,65 @@ impl Images {
         img
     }
 
+    /// An image leaf's picture: `source` (`app:`, `sf:` or a path, `#template` to tint with
+    /// `color`) as a `points`-square image at `scale`.
+    pub fn icon(
+        &mut self,
+        source: &str,
+        points: f32,
+        aspect: f32,
+        scale: f64,
+        color: Rgba,
+    ) -> Option<CFRetained<CGImage>> {
+        let (src, template) = match source.strip_suffix("#template") {
+            Some(s) => (s, true),
+            None => (source, false),
+        };
+        let tinted = template || src.starts_with("sf:");
+        let key = Key {
+            source: format!("icon|{source}|{aspect}"),
+            scale: (scale * 100.0) as u32,
+            size: (points * 10.0) as u32,
+            tint: tinted.then(|| {
+                [color.r, color.g, color.b, color.a].map(|v| (v.clamp(0.0, 1.0) * 255.0) as u8)
+            }),
+        };
+        if let Some(c) = self.cache.get(&key) {
+            return c.clone();
+        }
+        let p = points as f64;
+        let pw = p * aspect as f64;
+        let tint = template.then_some(color);
+        let img = if let Some(name) = src.strip_prefix("sf:") {
+            symbol(name, p, scale, color)
+        } else if let Some(app) = src.strip_prefix("app:") {
+            app_icon(app, p, scale).and_then(|i| match tint {
+                Some(_) => rasterize(&i, p, p, scale, tint),
+                None => Some(i),
+            })
+        } else {
+            let path = Path::new(src);
+            let raw = if path
+                .extension()
+                .is_some_and(|e| e.eq_ignore_ascii_case("svg"))
+            {
+                svg(path, scale)
+            } else {
+                NSImage::initWithContentsOfFile(NSImage::alloc(), &NSString::from_str(src))
+                    .and_then(|i| cg_image_of(&i))
+            };
+            raw.and_then(|i| rasterize(&i, pw, p, scale, tint))
+        };
+        if img.is_none() {
+            tracing::debug!("image: can't load {source}");
+        }
+        if self.cache.len() > 512 {
+            self.cache.clear();
+        }
+        self.cache.insert(key, img.clone());
+        img
+    }
+
     /// `-gtk-icontheme("name")`: the matching SF Symbol, if known.
     pub fn icon_theme(
         &mut self,

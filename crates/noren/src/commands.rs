@@ -172,6 +172,61 @@ pub fn doctor(cli: &Cli) -> Result<i32> {
         Err(e) => println!("· login item: {e}"),
     }
 
+    // The tray needs Accessibility (list and click menu-bar extras) and Screen Recording (their
+    // icons); without them it hides, or shows names. Problems only when a tray is configured.
+    let tray = config
+        .as_deref()
+        .and_then(|p| crate::config::load(Some(p), None).ok())
+        .is_some_and(|l| l.value.to_string().contains("\"tray"));
+    for (granted, what, pane) in [
+        (
+            noren_macos::tray::accessibility(false),
+            "Accessibility (tray: list and click menu-bar extras)",
+            "Privacy & Security → Accessibility",
+        ),
+        (
+            noren_macos::tray::screen_recording(false),
+            "Screen Recording (tray: icons; names without it)",
+            "Privacy & Security → Screen & System Audio Recording",
+        ),
+    ] {
+        if tray {
+            let hint = if granted {
+                String::new()
+            } else {
+                format!(": grant it in System Settings → {pane}")
+            };
+            check(granted, format!("{what}{hint}"));
+        } else {
+            println!(
+                "· {what}: {}",
+                if granted {
+                    "granted"
+                } else {
+                    "not granted (no tray configured)"
+                }
+            );
+        }
+    }
+
+    {
+        use noren_macos::location;
+        let bundle = location::bundle_id();
+        println!(
+            "· Location (network: Wi-Fi name): services {}, {}",
+            if location::services_enabled() {
+                "on"
+            } else {
+                "off"
+            },
+            match (&bundle, location::status()) {
+                (None, _) => "only Noren.app can ask (scripts/bundle.sh)".to_string(),
+                (Some(_), Some(s)) => format!("{s:?} for this app"),
+                (Some(_), None) => "CoreLocation unavailable".to_string(),
+            }
+        );
+    }
+
     if let Some(mtm) = noren_macos::MainThreadMarker::new() {
         let mut displays = noren_macos::display::displays(mtm);
         let wm = noren_modules::niri::outputs();

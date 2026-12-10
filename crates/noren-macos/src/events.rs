@@ -8,7 +8,7 @@ use block2::RcBlock;
 use objc2::rc::Retained;
 use objc2::runtime::{NSObjectProtocol, ProtocolObject};
 use objc2::MainThreadMarker;
-use objc2_app_kit::NSApplicationDidChangeScreenParametersNotification;
+use objc2_app_kit::{NSApplicationDidChangeScreenParametersNotification, NSWorkspace};
 use objc2_foundation::{
     NSDistributedNotificationCenter, NSNotification, NSNotificationCenter, NSOperationQueue,
     NSString,
@@ -23,6 +23,8 @@ pub enum SystemEvent {
     MenubarHiding,
     /// Light/dark appearance or accent color changed.
     Appearance,
+    /// Woke from sleep, or the system time zone or clock changed.
+    Clock,
 }
 
 type Token = (
@@ -80,6 +82,19 @@ impl Observer {
             &distributed,
             &NSString::from_str("AppleColorPreferencesChangedNotification"),
             SystemEvent::Appearance,
+        );
+        // The notification names' values are their own names.
+        for name in [
+            "NSSystemTimeZoneDidChangeNotification",
+            "NSSystemClockDidChangeNotification",
+        ] {
+            add(&local, &NSString::from_str(name), SystemEvent::Clock);
+        }
+        let workspace = NSWorkspace::sharedWorkspace().notificationCenter();
+        add(
+            &workspace,
+            &NSString::from_str("NSWorkspaceDidWakeNotification"),
+            SystemEvent::Clock,
         );
         Observer { tokens }
     }

@@ -1,6 +1,8 @@
 //! `noren`: a waybar-compatible status bar for macOS.
 
 mod animate;
+#[cfg(feature = "audio")]
+mod audio_cli;
 mod bars;
 mod cli;
 mod commands;
@@ -48,6 +50,8 @@ fn main() -> Result<()> {
             Ok(())
         }
         Some(Command::LoginItem { action }) => login::run(action),
+        #[cfg(feature = "audio")]
+        Some(Command::Audio { action }) => audio_cli::run(action),
         None if cli.list_modules => {
             for m in noren_modules::COMPILED {
                 println!("{:<24} {}", m.name, m.group.feature());
@@ -80,6 +84,7 @@ fn run_bar(cli: &Cli) -> Result<()> {
         Ok(app) => {
             bars::APP.with(|a| *a.borrow_mut() = Some(app));
             bars::with_app(|a| a.start(socket));
+            bars::with_app(|a| a.request_location(mtm));
             bars::spawn_watcher();
             bars::spawn_visibility_poller();
             bars::spawn_animation_ticker();

@@ -1739,7 +1739,7 @@
   },
   "clock": {
    "status": "✅",
-   "backend": "chrono + chrono-tz; locale names from CFLocale",
+   "backend": "jiff + the system tzdb (`/usr/share/zoneinfo`); day/month names from the locale; refreshes on wake and time zone or clock changes",
    "alternative": "",
    "options": [
     {
@@ -8435,7 +8435,7 @@
      "default": "",
      "desc": "This format is used when using bluetooth speakers.",
      "status": "✅",
-     "note": ""
+     "note": "Bluetooth / Bluetooth LE transport"
     },
     {
      "name": "format-muted",
@@ -8523,7 +8523,7 @@
      "default": "1.0",
      "desc": "The speed at which to change the volume when scrolling.",
      "status": "✅",
-     "note": ""
+     "note": "volume changes in-process (CoreAudio)"
     },
     {
      "name": "on-click",
@@ -8587,7 +8587,7 @@
      "default": "",
      "desc": "Option to reverse the scroll direction for touchpads.",
      "status": "✅",
-     "note": ""
+     "note": "also `reverse-mouse-scrolling`, for every module"
     },
     {
      "name": "reverse-mouse-scrolling",
@@ -8618,8 +8618,8 @@
      "type": "integer",
      "default": "100",
      "desc": "The maximum volume that can be set, in percentage.",
-     "status": "✅",
-     "note": ""
+     "status": "🔁",
+     "note": "capped at 100: CoreAudio can't over-amplify"
     },
     {
      "name": "ignored-sinks",
@@ -8707,7 +8707,7 @@
      "name": "{icon}",
      "desc": "Icon, as defined in *format-icons*.",
      "status": "🔁",
-     "note": ""
+     "note": "port types from the CoreAudio data source and transport: headphone (jack, Bluetooth headphones), headset, speaker (built-in), hdmi (HDMI/DisplayPort), car, portable"
     },
     {
      "name": "{format_source}",
@@ -10946,8 +10946,8 @@
      "type": "bool",
      "default": "false",
      "desc": "Defines visibility of the tray icons with *Passive* status.",
-     "status": "❌",
-     "note": "status items have no passive state on macOS"
+     "status": "🔁",
+     "note": "passive = hidden behind macOS's \"Show Hidden Menu Bar Items\" chevron (`.passive`, shown as a name: they aren't drawn)"
     },
     {
      "name": "tooltip",
@@ -12818,7 +12818,7 @@
   {
    "item": "`noren doctor`",
    "status": "➕",
-   "note": "what noren sees: files, socket, PATH for commands, login item, displays"
+   "note": "what noren sees: files, socket, PATH for commands, login item, Accessibility and Screen Recording (tray), displays"
   },
   {
    "item": "`noren completions <shell>`",
@@ -13129,9 +13129,34 @@
    "note": "per-cluster frequency on Apple Silicon"
   },
   {
-   "item": "tray: `show-system-items`, `icons`",
+   "item": "tray: `show-system-items`, `icons`, `icon-interval`",
    "status": "➕",
-   "note": "opt system extras back in; turn off screen capture"
+   "note": "opt system extras back in; turn off screen capture (names instead); seconds between recaptures (default 10)"
+  },
+  {
+   "item": "tray: `ignore`, `order`",
+   "status": "➕",
+   "note": "hide extras (bundle id, key, title or description); put some first"
+  },
+  {
+   "item": "tray: `chooser`, `chooser-position`",
+   "status": "➕",
+   "note": "a \"⋯\" button (`.tray-chooser`, at the `end` or `start` of the tray) with a menu to show, hide or open every extra (picks saved in ~/Library/Application Support/noren/tray.json); short of room, icons drop out before whole modules"
+  },
+  {
+   "item": "pulseaudio/wireplumber: `.no-volume`",
+   "status": "➕",
+   "note": "devices without software volume (HDMI, some USB DACs)"
+  },
+  {
+   "item": "`noren audio …`",
+   "status": "➕",
+   "note": "volume [+5%|-5%|40%], mute [toggle|on|off], source volume/mute, list, set-default <device> [--input], menu [--input]: CoreAudio directly, bar or not"
+  },
+  {
+   "item": "workspaces: `workspace-taskbar.show-label`",
+   "status": "➕",
+   "note": "keep the workspace label next to the app icons"
   },
   {
    "item": "clock/controlcenter actions",
@@ -13195,9 +13220,9 @@
   }
  ],
  "counts": {
-  "✅": 796,
-  "🔁": 339,
-  "➕": 34,
-  "❌": 643
+  "✅": 795,
+  "🔁": 341,
+  "➕": 39,
+  "❌": 642
  }
 }

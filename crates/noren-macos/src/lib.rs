@@ -5,11 +5,20 @@
 //! platform-free crates can use it.
 
 pub mod app;
+pub mod audio;
+pub mod cf;
 pub mod display;
 pub mod events;
 pub mod input;
+pub mod location;
+pub mod menu;
+pub mod net;
 pub mod panel;
+pub mod power;
+pub mod system;
 pub mod theme;
+pub mod tray;
+pub mod windows;
 
 pub use objc2::MainThreadMarker;
 

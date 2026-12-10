@@ -41,6 +41,124 @@ pub struct Content {
     pub visible: bool,
     /// A slider's position in 0..=1, for scale widgets.
     pub value: Option<f64>,
+    /// Box modules (workspaces, tray): the widgets inside the module's box, in order. The
+    /// label fields above are unused for them.
+    pub children: Vec<Widget>,
+}
+
+/// One GTK widget inside a box module: `button`, `label`, `image` or `box`.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Widget {
+    /// The CSS node name: `button`, `label`, `image`, `box`.
+    pub tag: &'static str,
+    /// The CSS id (`niri-workspace-1`).
+    pub id: Option<String>,
+    pub classes: Vec<String>,
+    /// A label's text, Pango markup unless `markup` is false.
+    pub text: String,
+    pub markup: bool,
+    /// An image's source: `app:<bundle id>`, `sf:<symbol>` or a file path; `#template`
+    /// at the end tints it with the CSS `color`.
+    pub image: Option<String>,
+    /// An image's size in points (GTK `icon-size`).
+    pub image_size: Option<f32>,
+    /// An image's width / height (1 when unset: square).
+    pub image_aspect: Option<f32>,
+    /// A label's `min-length` / `max-length` in characters (ellipsized past the maximum).
+    pub min_length: Option<usize>,
+    pub max_length: Option<usize>,
+    /// Hidden widgets take no space (GTK `hide()`).
+    pub hidden: bool,
+    /// ➕ May be dropped when the bar runs out of room, before whole modules are (tray icons).
+    pub droppable: bool,
+    pub tooltip: Option<TooltipContent>,
+    /// Identifies the widget in [`Command::Event`]'s `target` when it's clicked.
+    pub key: Option<String>,
+    pub children: Vec<Widget>,
+}
+
+impl Widget {
+    /// A widget with this CSS node name.
+    pub fn new(tag: &'static str) -> Self {
+        Widget {
+            tag,
+            ..Default::default()
+        }
+    }
+
+    /// A markup label.
+    pub fn label(text: impl Into<String>, markup: bool) -> Self {
+        Widget {
+            tag: "label",
+            text: text.into(),
+            markup,
+            ..Default::default()
+        }
+    }
+
+    /// An image of `size` points.
+    pub fn image(source: impl Into<String>, size: f32) -> Self {
+        Widget {
+            tag: "image",
+            image: Some(source.into()),
+            image_size: Some(size),
+            ..Default::default()
+        }
+    }
+
+    /// An image `aspect` times wider than tall.
+    pub fn aspect(mut self, aspect: f32) -> Self {
+        self.image_aspect = Some(aspect);
+        self
+    }
+
+    pub fn id(mut self, id: impl Into<String>) -> Self {
+        self.id = Some(id.into());
+        self
+    }
+
+    pub fn class(mut self, class: impl Into<String>) -> Self {
+        self.classes.push(class.into());
+        self
+    }
+
+    /// Adds `class` if `on`.
+    pub fn class_if(self, class: &str, on: bool) -> Self {
+        if on {
+            self.class(class)
+        } else {
+            self
+        }
+    }
+
+    pub fn key(mut self, key: impl Into<String>) -> Self {
+        self.key = Some(key.into());
+        self
+    }
+
+    pub fn tooltip(mut self, text: impl Into<String>, markup: bool) -> Self {
+        self.tooltip = Some(TooltipContent {
+            text: text.into(),
+            markup,
+        });
+        self
+    }
+
+    pub fn child(mut self, w: Widget) -> Self {
+        self.children.push(w);
+        self
+    }
+
+    pub fn hidden(mut self, hidden: bool) -> Self {
+        self.hidden = hidden;
+        self
+    }
+
+    /// See [`Widget::droppable`].
+    pub fn droppable(mut self) -> Self {
+        self.droppable = true;
+        self
+    }
 }
 
 impl Content {
@@ -88,7 +206,13 @@ pub enum Command {
     /// `on-click-release`, `on-scroll-up`). `ran_command` says whether the host ran the
     /// module's configured command for it (custom modules then re-run `exec`, as
     /// `exec-on-event` asks).
-    Event { name: String, ran_command: bool },
+    Event {
+        name: String,
+        ran_command: bool,
+        /// The [`Widget::key`] of the innermost keyed widget under the pointer, for box
+        /// modules (which workspace button was clicked).
+        target: Option<String>,
+    },
     /// An internal action from the `actions` map (`"actions": {"on-click-right": "mode"}`).
     Action(String),
     /// `noren msg signal N` (waybar: `SIGRTMIN+N`).

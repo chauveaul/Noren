@@ -172,6 +172,7 @@ impl CustomConfig {
             bar_classes: vec![],
             visible: true,
             value: out.percentage.map(|p| (p / 100.0).clamp(0.0, 1.0)),
+            ..Default::default()
         }
     }
 
@@ -272,7 +273,9 @@ async fn run(mut ctx: Ctx) {
             c = ctx.commands.recv() => {
                 let Some(c) = c else { return };
                 match c {
-                    Command::Event { name, ran_command } => {
+                    Command::Event {
+                        name, ran_command, ..
+                    } => {
                         if state.handle_event(&cfg.label, &name) {
                             show(&ctx, &last, &state);
                         }

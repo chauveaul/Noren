@@ -313,12 +313,14 @@ async fn signals_and_events_rerun() {
     tx.send(Command::Event {
         name: "on-click".into(),
         ran_command: true,
+        target: None,
     })
     .unwrap();
     wait_for("run 3").await;
     tx.send(Command::Event {
         name: "on-click".into(),
         ran_command: false,
+        target: None,
     })
     .unwrap();
     tx.send(Command::Set(json!({"text": "pushed"}))).unwrap();

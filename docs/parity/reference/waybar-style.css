@@ -1,0 +1,144 @@
+/* waybar — install to ~/.config/waybar/style.css
+   Monochrome, matched to the rofi theme and Hyprland borders. */
+
+@define-color bg        rgba(10, 10, 10, 0.65);
+@define-color veil      rgba(255, 255, 255, 0.06);
+@define-color veil2     rgba(255, 255, 255, 0.10);
+@define-color edge      rgba(255, 255, 255, 0.12);
+@define-color fg        #EDEDED;
+@define-color fg-dim    #8A8A8A;
+@define-color accent    #F2F2F2;
+@define-color on-accent #0A0A0A;
+
+* {
+  font-family: "JetBrainsMono Nerd Font", monospace;
+  font-size: 13px;
+  border: none;
+  border-radius: 0;
+  min-height: 0;
+}
+
+window#waybar {
+  background: transparent;
+  color: @fg;
+}
+
+/* The bar itself — one rounded slab, same language as the rofi window */
+.modules-left,
+.modules-center,
+.modules-right {
+  background-color: @bg;
+  border: 1px solid @edge;
+  border-radius: 12px;
+  padding: 0 6px;
+}
+
+/* ---------- left ---------- */
+
+#workspaces button {
+  padding: 0 9px;
+  margin: 4px 2px;
+  color: @fg-dim;
+  background: transparent;
+  border-radius: 8px;
+}
+
+#workspaces button:hover {
+  background-color: @veil;
+  color: @fg;
+  box-shadow: none;
+  text-shadow: none;
+}
+
+#workspaces button.active {
+  background-color: @accent;
+  color: @on-accent;
+}
+
+#workspaces button.urgent {
+  background-color: @veil2;
+  color: @fg;
+}
+
+#submap {
+  padding: 0 10px;
+  color: @fg;
+}
+
+/* ---------- center ---------- */
+
+#window {
+  padding: 0 12px;
+  color: @fg-dim;
+}
+
+/* ---------- right ---------- */
+
+#pulseaudio,
+#network,
+#cpu,
+#memory,
+#battery,
+#clock,
+#tray {
+  padding: 0 10px;
+  margin: 4px 2px;
+  color: @fg;
+  border-radius: 8px;
+}
+
+#clock {
+  background-color: @veil;
+  font-weight: bold;
+}
+
+#pulseaudio:hover,
+#network:hover,
+#cpu:hover,
+#memory:hover,
+#battery:hover,
+#clock:hover {
+  background-color: @veil;
+}
+
+#pulseaudio.muted,
+#network.disconnected {
+  color: @fg-dim;
+}
+
+/* States stay greyscale — brightness carries the signal, not hue */
+#cpu.warning,
+#memory.warning,
+#battery.warning {
+  color: #FFFFFF;
+}
+
+#cpu.critical,
+#memory.critical,
+#battery.critical {
+  background-color: @accent;
+  color: @on-accent;
+}
+
+#battery.charging {
+  color: #FFFFFF;
+}
+
+#tray > .passive {
+  -gtk-icon-effect: dim;
+}
+
+#tray > .needs-attention {
+  -gtk-icon-effect: highlight;
+}
+
+tooltip {
+  background-color: rgba(10, 10, 10, 0.95);
+  border: 1px solid @edge;
+  border-radius: 10px;
+}
+
+tooltip label {
+  color: @fg;
+  padding: 4px;
+}

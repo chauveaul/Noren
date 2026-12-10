@@ -6,7 +6,7 @@ Legend: ✅ same behavior · 🔁 macOS substitute · ➕ noren extension · ❌
 
 This matrix is the definition of done for 1.0: every ✅ and 🔁 row works, every ❌ row is documented.
 
-**1812 rows:** 796 ✅ · 339 🔁 · 34 ➕ · 643 ❌ (70 module pages, 1139 module options, 39 bar options).
+**1817 rows:** 795 ✅ · 341 🔁 · 39 ➕ · 642 ❌ (70 module pages, 1139 module options, 39 bar options).
 
 ## Bar options (waybar(5))
 
@@ -65,7 +65,7 @@ This matrix is the definition of done for 1.0: every ✅ and 🔁 row works, eve
 | `noren msg …` | ➕ | socket IPC (docs/ipc.md): version, protocol, reload, toggle/show/hide, set-mode, signal N, update [module], set <module> <json>, action, list, state, inspect, subscribe |
 | `noren validate [path] [--strict]` | ➕ | config (with includes) and style diagnostics; exit 1 on errors |
 | `noren print-default-config`, `print-default-style`, `print-schema` | ➕ | bundled defaults and the config's JSON Schema |
-| `noren doctor` | ➕ | what noren sees: files, socket, PATH for commands, login item, displays |
+| `noren doctor` | ➕ | what noren sees: files, socket, PATH for commands, login item, Accessibility and Screen Recording (tray), displays |
 | `noren completions <shell>` | ➕ | bash, zsh, fish, elvish, powershell |
 | `noren login-item enable|disable|status` | ➕ | LaunchAgent with crash restart |
 | `noren --list-modules` | ➕ | module types compiled into this build |
@@ -142,7 +142,7 @@ Config name is what goes in `modules-left` etc.; the man page is `waybar-<page>(
 | `bluetooth` | [bluetooth](#bluetooth) | 🔁 | IOBluetooth (connected devices, battery via `BatteryPercent`); needs the Bluetooth permission |  | 33 | 9 |
 | `cava` | [cava](#cava) | 🔁 | CoreAudio process tap (macOS 14.2+) + built-in FFT; or the `cava` binary in raw mode |  | 41 | 0 |
 | `cffi/<name>` | [cffi](#cffi) | 🔁 | noren's own plugin ABI (ADR-006); waybar CFFI binaries are GTK-based and can't load |  | 2 | 0 |
-| `clock` | [clock](#clock) | ✅ | chrono + chrono-tz; locale names from CFLocale |  | 38 | 1 |
+| `clock` | [clock](#clock) | ✅ | jiff + the system tzdb (`/usr/share/zoneinfo`); day/month names from the locale; refreshes on wake and time zone or clock changes |  | 38 | 1 |
 | `cpu` | [cpu](#cpu) | 🔁 | host_processor_info (usage) + IOReport (frequency); see docs/spikes/sensors.md |  | 21 | 1 |
 | `cpu_graph` | [cpu-graph](#cpu-graph) | ✅ | same sampler as `cpu`; drawn with CAShapeLayer |  | 13 | 4 |
 | `custom/<name>` | [custom](#custom) | ✅ | exec / exec-if / return-type json unchanged; `signal` via `noren msg signal N` |  | 32 | 3 |
@@ -413,7 +413,7 @@ CSS: `#bluetooth`, `#bluetooth.disabled`, `#bluetooth.off`, `#bluetooth.on`, `#b
 
 ### clock
 
-**✅** chrono + chrono-tz; locale names from CFLocale
+**✅** jiff + the system tzdb (`/usr/share/zoneinfo`); day/month names from the locale; refreshes on wake and time zone or clock changes
 
 | Option | Type | Default | Status | Notes |
 |---|---|---|---|---|
@@ -1403,7 +1403,7 @@ CSS: `#privacy`, `#privacy-item`, `#privacy-item.screenshare`, `#privacy-item.au
 | Option | Type | Default | Status | Notes |
 |---|---|---|---|---|
 | `format` | string | {volume}% | ✅ |  |
-| `format-bluetooth` | string |  | ✅ |  |
+| `format-bluetooth` | string |  | ✅ | Bluetooth / Bluetooth LE transport |
 | `format-muted` | string |  | ✅ |  |
 | `format-source` | string | {volume}% | ✅ |  |
 | `format-source-muted` | string |  | ✅ |  |
@@ -1414,7 +1414,7 @@ CSS: `#privacy`, `#privacy-item`, `#privacy-item.screenshare`, `#privacy-item.au
 | `min-length` | integer |  | ✅ |  |
 | `align` | float |  | ✅ |  |
 | `justify` | string |  | ✅ |  |
-| `scroll-step` | float | 1.0 | ✅ |  |
+| `scroll-step` | float | 1.0 | ✅ | volume changes in-process (CoreAudio) |
 | `on-click` | string |  | ✅ |  |
 | `on-click-middle` | string |  | ✅ |  |
 | `on-click-right` | string |  | ✅ |  |
@@ -1422,11 +1422,11 @@ CSS: `#privacy`, `#privacy-item`, `#privacy-item.screenshare`, `#privacy-item.au
 | `on-scroll-up` | string |  | ✅ |  |
 | `on-scroll-down` | string |  | ✅ |  |
 | `smooth-scrolling-threshold` | double |  | 🔁 | default 10 pt for trackpads (waybar: 0) |
-| `reverse-scrolling` | bool |  | ✅ |  |
+| `reverse-scrolling` | bool |  | ✅ | also `reverse-mouse-scrolling`, for every module |
 | `reverse-mouse-scrolling` | bool |  | ✅ |  |
 | `tooltip` | bool | true | ✅ |  |
 | `tooltip-format` | string |  | ✅ |  |
-| `max-volume` | integer | 100 | ✅ |  |
+| `max-volume` | integer | 100 | 🔁 | capped at 100: CoreAudio can't over-amplify |
 | `ignored-sinks` | array |  | ✅ | CoreAudio device names |
 | `sink-mapping` | object |  | 🔁 |  |
 | `menu` | string |  | ✅ |  |
@@ -1436,6 +1436,8 @@ CSS: `#privacy`, `#privacy-item`, `#privacy-item.screenshare`, `#privacy-item.au
 | `target` | string | sink | 🔁 |  |
 
 Format replacements: `{desc}` 🔁, `{volume}` 🔁, `{source_volume}` 🔁, `{source_desc}` 🔁, `{icon}` 🔁, `{format_source}` 🔁
+
+Notes: `{icon}`: port types from the CoreAudio data source and transport: headphone (jack, Bluetooth headphones), headset, speaker (built-in), hdmi (HDMI/DisplayPort), car, portable
 
 CSS: `#pulseaudio`, `#pulseaudio.bluetooth`, `#pulseaudio.muted`, `#pulseaudio.sink-muted`, `#pulseaudio.source-muted` (✅)
 
@@ -1794,7 +1796,7 @@ CSS: `#temperature`, `#temperature.warning`, `#temperature.critical` (✅)
 | Option | Type | Default | Status | Notes |
 |---|---|---|---|---|
 | `icon-size` | integer |  | ✅ | icons are scaled from ScreenCaptureKit captures |
-| `show-passive-items` | bool | false | ❌ | status items have no passive state on macOS |
+| `show-passive-items` | bool | false | 🔁 | passive = hidden behind macOS's "Show Hidden Menu Bar Items" chevron (`.passive`, shown as a name: they aren't drawn) |
 | `tooltip` |  |  | ✅ |  |
 | `smooth-scrolling-threshold` | double |  | 🔁 | default 10 pt for trackpads (waybar: 0) |
 | `spacing` | integer |  | ✅ |  |
@@ -2076,7 +2078,12 @@ CSS: `#wwan` (❌)
 | network: `essid-fallback`, `essid-map` | SSID without Location authorization (sensors.md) |
 | temperature: `sensor`, `aggregate` | IOHID sensor name/glob and max/avg |
 | cpu: `{e_frequency}`, `{p_frequency}` | per-cluster frequency on Apple Silicon |
-| tray: `show-system-items`, `icons` | opt system extras back in; turn off screen capture |
+| tray: `show-system-items`, `icons`, `icon-interval` | opt system extras back in; turn off screen capture (names instead); seconds between recaptures (default 10) |
+| tray: `ignore`, `order` | hide extras (bundle id, key, title or description); put some first |
+| tray: `chooser`, `chooser-position` | a "⋯" button (`.tray-chooser`, at the `end` or `start` of the tray) with a menu to show, hide or open every extra (picks saved in ~/Library/Application Support/noren/tray.json); short of room, icons drop out before whole modules |
+| pulseaudio/wireplumber: `.no-volume` | devices without software volume (HDMI, some USB DACs) |
+| `noren audio …` | volume [+5%\|-5%\|40%], mute [toggle\|on\|off], source volume/mute, list, set-default <device> [--input], menu [--input]: CoreAudio directly, bar or not |
+| workspaces: `workspace-taskbar.show-label` | keep the workspace label next to the app icons |
 | clock/controlcenter actions | open Notification Center / Control Center (AXPress on system extras) |
 | module `aerospace/workspaces`, `aerospace/window`, `aerospace/mode` | AeroSpace via its CLI/socket |
 | module `yabai/workspaces`, `yabai/window` | yabai via its socket and signals |

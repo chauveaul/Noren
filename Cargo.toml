@@ -51,7 +51,9 @@ unicode-segmentation = "1.14"
 glob = "0.3"
 tokio = { version = "1.47", features = ["rt-multi-thread", "time", "process", "sync", "io-util", "macros", "net", "signal"] }
 libc = "0.2"
+regex = "1.13"
 resvg = { version = "0.45", default-features = false }
+jiff = { version = "0.2", default-features = false, features = ["std", "tz-system", "tzdb-zoneinfo"] }
 chrono = { version = "0.4.42", default-features = false, features = ["std"] }
 insta = "1.49"
 

@@ -18,7 +18,7 @@ path = "src/main.rs"
 
 [features]
 default = ["all-modules"]
-all-modules = ["noren-modules/all"]
+all-modules = ["noren-modules/all", "audio"]
 clock = ["noren-modules/clock"]
 system = ["noren-modules/system"]
 network = ["noren-modules/network"]

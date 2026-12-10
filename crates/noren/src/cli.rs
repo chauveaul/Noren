@@ -67,6 +67,12 @@ pub enum Command {
         #[arg(value_enum)]
         shell: clap_complete::Shell,
     },
+    /// Output and input volume, mute and devices (CoreAudio; works without the bar).
+    #[cfg(feature = "audio")]
+    Audio {
+        #[command(subcommand)]
+        action: crate::audio_cli::AudioAction,
+    },
     /// Start noren at login (a LaunchAgent).
     LoginItem {
         #[command(subcommand)]

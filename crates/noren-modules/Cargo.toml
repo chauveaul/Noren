@@ -20,6 +20,10 @@ serde_json.workspace = true
 tokio.workspace = true
 tracing.workspace = true
 libc.workspace = true
+regex.workspace = true
+jiff.workspace = true
+chrono.workspace = true
+noren-macos = { workspace = true, optional = true }
 
 # One feature per module group, so a slim build only compiles what it needs.
 # The `noren` binary turns all of them on by default; `--no-default-features --features ...`
@@ -30,21 +34,21 @@ all = ["clock", "system", "network", "audio", "media", "power", "wm-makiwm", "wm
 # clock, calendar tooltip
 clock = []
 # cpu, memory, disk, load, temperature, cpu-graph
-system = []
+system = ["dep:noren-macos"]
 # network, wwan
-network = []
+network = ["dep:noren-macos"]
 # pulseaudio/wireplumber/sndio/jack equivalents over CoreAudio, plus the sliders
-audio = []
+audio = ["dep:noren-macos"]
 # mpris (Now Playing), mpd, cava
 media = []
 # battery, upower, backlight, power profiles, idle inhibitor
-power = []
+power = ["dep:noren-macos"]
 # niri-* modules talking to makiwm over its niri-compatible IPC
 wm-makiwm = []
 wm-aerospace = []
 wm-yabai = []
 # tray (menu bar extras via Accessibility)
-tray = []
+tray = ["dep:noren-macos"]
 bluetooth = []
 # privacy (mic/camera/screen-recording in use)
 privacy = []

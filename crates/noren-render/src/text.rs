@@ -43,6 +43,13 @@ pub struct Label {
     pub align: Option<f32>,
     /// `rotate`, degrees counter-clockwise (0/90/180/270).
     pub rotate: u16,
+    /// An image leaf (GtkImage) instead of text: `app:<bundle id>`, `sf:<symbol>` or a file
+    /// path, with `#template` at the end to tint it with the CSS `color`.
+    pub image: Option<String>,
+    /// The image's size in points; the font size when unset.
+    pub image_size: Option<f32>,
+    /// The image's width / height; square when unset.
+    pub image_aspect: Option<f32>,
 }
 
 /// Pango points → CSS px: GTK renders at 96 dpi, so markup `size="12pt"` is 16px.
@@ -339,6 +346,11 @@ impl TextEngine {
 
     /// The label's natural size in points, unrotated (what the layout allocates).
     pub fn measure(&mut self, label: &Label, style: &ComputedStyle) -> (f32, f32) {
+        if label.image.is_some() {
+            let side = label.image_size.unwrap_or(style.font_size).max(0.0).ceil();
+            let aspect = label.image_aspect.unwrap_or(1.0).max(0.05);
+            return ((side * aspect).ceil(), side);
+        }
         let runs = self.runs(label);
         let (mut w, mut h) = (0.0f64, 0.0f64);
         for line in markup::split_lines(&runs) {

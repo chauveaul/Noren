@@ -17,7 +17,9 @@ use noren_macos::events::{Observer, SystemEvent};
 use noren_macos::panel::{BarWindow, Layer, PointerEvent};
 use noren_macos::MainThreadMarker;
 use noren_modules::label::click_event;
-use noren_modules::runtime::{Command, Content, InstanceId, OutputInfo, ScrollDir, TooltipContent};
+use noren_modules::runtime::{
+    Command, Content, InstanceId, OutputInfo, ScrollDir, TooltipContent, Widget,
+};
 use noren_render::{Label, Measurer, Renderer, TextEngine};
 use serde_json::Value;
 
@@ -52,6 +54,14 @@ struct Binding {
     base_classes: Vec<String>,
     tooltip: Option<TooltipContent>,
     bar_classes: Vec<String>,
+    /// A box module's widgets as last applied (rebuilt only when they change).
+    children: Vec<Widget>,
+}
+
+/// A box module's child widget that reacts to the pointer.
+struct WidgetNode {
+    key: Option<String>,
+    tooltip: Option<TooltipContent>,
 }
 
 struct Bar {
@@ -60,6 +70,8 @@ struct Bar {
     display: Display,
     styles: Vec<Option<ComputedStyle>>,
     labels: HashMap<NodeId, Label>,
+    /// Box modules' child widgets with a click key or a tooltip.
+    widgets: HashMap<NodeId, WidgetNode>,
     window: BarWindow,
     renderer: Renderer,
     layout: BarLayout,
@@ -157,6 +169,7 @@ fn module_labels(model: &BarModel, config: &Value) -> HashMap<NodeId, Label> {
                     .and_then(Value::as_f64)
                     .map(|v| v as f32),
                 rotate: model.props.get(m.node).map(|p| p.rotate).unwrap_or(0),
+                ..Default::default()
             },
         );
     }
@@ -217,6 +230,27 @@ impl App {
         };
         app.rewatch();
         Ok(app)
+    }
+
+    /// Asks for Location once when a `network` module is configured: macOS only hands the
+    /// Wi-Fi name to apps allowed to use it (NORE-301). Only possible from `Noren.app`.
+    pub fn request_location(&self, mtm: MainThreadMarker) {
+        if !self.config.to_string().contains("\"network") {
+            return;
+        }
+        use noren_macos::location;
+        match location::request(mtm) {
+            None => tracing::info!(
+                "network: the Wi-Fi name needs Location, which only Noren.app can ask for \
+                 (scripts/bundle.sh); showing essid-fallback"
+            ),
+            Some(location::Status::Authorized) => {}
+            Some(s) if !location::services_enabled() => tracing::warn!(
+                "network: Location Services is off (System Settings → Privacy & Security → \
+                 Location Services), so the Wi-Fi name stays hidden ({s:?})"
+            ),
+            Some(s) => tracing::info!("network: Location authorization {s:?}"),
+        }
     }
 
     pub fn start(&mut self, socket: PathBuf) {
@@ -325,6 +359,9 @@ impl App {
                         .and_then(Value::as_bool)
                         .unwrap_or(false),
                 );
+                // ➕ `fullscreen: "hide"`: off the screen while an app is fullscreen there.
+                vis.hide_in_fullscreen =
+                    config.get("fullscreen").and_then(Value::as_str) == Some("hide");
                 if let Some((user, mode)) = kept.get(&id) {
                     vis.user_visible = *user;
                     vis.mode = *mode;
@@ -335,6 +372,7 @@ impl App {
                     display: d.clone(),
                     styles: vec![],
                     labels,
+                    widgets: HashMap::new(),
                     window,
                     renderer,
                     layout: BarLayout::default(),
@@ -556,6 +594,30 @@ impl App {
                 .any(|b| b.vis.needs_polling() || b.has_gaps),
             Ordering::Relaxed,
         );
+        FULLSCREEN_POLL.store(
+            self.bars.iter().any(|b| b.vis.hide_in_fullscreen),
+            Ordering::Relaxed,
+        );
+    }
+
+    /// `fullscreen: "hide"`: hides each bar whose display a window fills (`windows`: other
+    /// apps' visible normal windows, from the poller thread).
+    pub fn update_fullscreen(&mut self, windows: &[noren_core::geometry::Rect]) {
+        for i in 0..self.bars.len() {
+            let b = &self.bars[i];
+            if !b.vis.hide_in_fullscreen {
+                continue;
+            }
+            let d = &b.display;
+            let full = windows
+                .iter()
+                .any(|w| visibility::fills_display(*w, d.frame, d.notch_height()));
+            if full != b.vis.fullscreen {
+                tracing::debug!(bar = %b.id, full, "fullscreen changed");
+                self.bars[i].vis.fullscreen = full;
+                self.apply_visibility(i, true);
+            }
+        }
     }
 
     /// Whether a bar-local point is over something that takes clicks: a module or a node with
@@ -687,6 +749,7 @@ impl App {
                 base_classes,
                 tooltip: None,
                 bar_classes: vec![],
+                children: vec![],
             });
             // Hidden until the module publishes (waybar shows nothing before the first update).
             let wrapper = bar.model.modules[s].wrapper;
@@ -933,6 +996,7 @@ impl App {
                     max_length: Some(60),
                     align: None,
                     rotate: 0,
+                    ..Default::default()
                 },
             );
             bar.error_node = Some(n);
@@ -947,6 +1011,9 @@ impl App {
                 text,
                 markup: false,
             });
+        }
+        if let Some(t) = b.widgets.get(&node).and_then(|w| w.tooltip.clone()) {
+            return Some(t);
         }
         b.bindings
             .iter()
@@ -986,6 +1053,15 @@ impl App {
     /// The deepest hovered node that is a module (or the error strip).
     pub fn hovered_module(&self, bar: usize) -> Option<NodeId> {
         let b = self.bars.get(bar)?;
+        // A child widget with its own tooltip (a workspace's window icon) wins.
+        if let Some(n) = b
+            .hovered
+            .iter()
+            .rev()
+            .find(|n| b.widgets.get(n).is_some_and(|w| w.tooltip.is_some()))
+        {
+            return Some(*n);
+        }
         b.hovered
             .iter()
             .rev()
@@ -1239,6 +1315,31 @@ impl App {
             PointerEvent::Exited => vec![],
         };
         let mut changed = false;
+        // Modules the pointer left get a `pointer-leave` event (GTK leave-notify: the clock
+        // resets its calendar shift on it).
+        let left: Vec<InstanceId> = bar
+            .bindings
+            .iter()
+            .filter(|b| {
+                let m = &bar.model.modules[b.slot];
+                let was = |v: &[NodeId]| v.contains(&m.node) || v.contains(&m.wrapper);
+                was(&bar.hovered) && !was(&hovered)
+            })
+            .map(|b| b.id)
+            .collect();
+        for id in left {
+            self.host.send(
+                id,
+                Command::Event {
+                    name: "pointer-leave".into(),
+                    ran_command: false,
+                    target: None,
+                },
+            );
+        }
+        let Some(bar) = self.bars.get_mut(i) else {
+            return;
+        };
         if hovered != bar.hovered {
             for n in bar.hovered.iter().filter(|n| !hovered.contains(n)) {
                 if bar.model.tree.is_alive(*n) {
@@ -1432,6 +1533,24 @@ impl App {
     ) -> Vec<ScrollDir> {
         let bar = &mut self.bars[i];
         let name = &bar.model.modules[slot].name;
+        // `reverse-scrolling` flips up/down for trackpads, `reverse-mouse-scrolling` for wheels.
+        let reverse = bar
+            .config
+            .get(name)
+            .and_then(|c| {
+                c.get(if precise {
+                    "reverse-scrolling"
+                } else {
+                    "reverse-mouse-scrolling"
+                })
+            })
+            .and_then(Value::as_bool)
+            .unwrap_or(false);
+        let flip = move |d: ScrollDir| match (reverse, d) {
+            (true, ScrollDir::Up) => ScrollDir::Down,
+            (true, ScrollDir::Down) => ScrollDir::Up,
+            (_, d) => d,
+        };
         let threshold = bar
             .config
             .get(name)
@@ -1451,7 +1570,7 @@ impl App {
             } else if dx < 0.0 {
                 out.push(ScrollDir::Right);
             }
-            return out;
+            return out.into_iter().map(flip).collect();
         }
         bar.scrolled.0 += dx;
         bar.scrolled.1 += dy;
@@ -1469,7 +1588,7 @@ impl App {
         };
         if let Some(d) = dir {
             bar.scrolled = (0.0, 0.0);
-            out.push(d);
+            out.push(flip(d));
         }
         out
     }
@@ -1497,6 +1616,12 @@ impl App {
             return;
         };
         let id = b.id;
+        // The innermost keyed child widget under the pointer (a workspace button).
+        let target = bar
+            .hovered
+            .iter()
+            .rev()
+            .find_map(|n| bar.widgets.get(n).and_then(|w| w.key.clone()));
         if let Some(a) = action {
             self.host.send(id, Command::Action(a));
         }
@@ -1505,6 +1630,7 @@ impl App {
             Command::Event {
                 name: event.to_string(),
                 ran_command: ran,
+                target,
             },
         );
     }
@@ -1632,6 +1758,12 @@ impl App {
                 self.relayout_all();
             }
             SystemEvent::MenubarHiding => self.relayout_all(),
+            SystemEvent::Clock => {
+                // Woke up, or the time zone or clock changed: modules re-read now (clock
+                // re-resolves the local zone, NORE-290).
+                tracing::debug!("wake or clock change, refreshing modules");
+                self.host.broadcast(&Command::Refresh);
+            }
             SystemEvent::Screens => {
                 // Displays arrive in bursts (hotplug, clamshell, arrangement): wait for quiet
                 // before rebuilding (NORE-70).
@@ -1710,6 +1842,21 @@ fn update_group_empty(bar: &mut Bar) {
 fn apply(bar: &mut Bar, id: InstanceId, c: &Content) -> bool {
     let mut changed = false;
     for b in bar.bindings.iter_mut().filter(|b| b.id == id) {
+        let (node, is_box) = {
+            let m = &bar.model.modules[b.slot];
+            (m.node, noren_core::bar::is_box_module(&m.kind))
+        };
+        if is_box && b.children != c.children {
+            rebuild_widgets(
+                &mut bar.model,
+                &mut bar.labels,
+                &mut bar.widgets,
+                node,
+                &c.children,
+            );
+            b.children = c.children.clone();
+            changed = true;
+        }
         let m = &bar.model.modules[b.slot];
         if let Some(l) = bar.labels.get_mut(&m.node) {
             if l.text != c.text || l.markup != c.markup {
@@ -1765,6 +1912,92 @@ fn apply(bar: &mut Bar, id: InstanceId, c: &Content) -> bool {
     changed
 }
 
+/// Replaces a box module's children with `list` (workspace buttons, tray icons).
+fn rebuild_widgets(
+    model: &mut BarModel,
+    labels: &mut HashMap<NodeId, Label>,
+    widgets: &mut HashMap<NodeId, WidgetNode>,
+    parent: NodeId,
+    list: &[Widget],
+) {
+    for c in model.tree.children(parent).to_vec() {
+        let mut stack = vec![c];
+        while let Some(n) = stack.pop() {
+            labels.remove(&n);
+            widgets.remove(&n);
+            stack.extend(model.tree.children(n).iter().copied());
+        }
+        model.tree.remove(c);
+    }
+    for w in list {
+        add_widget(model, labels, widgets, parent, w);
+    }
+}
+
+fn add_widget(
+    model: &mut BarModel,
+    labels: &mut HashMap<NodeId, Label>,
+    widgets: &mut HashMap<NodeId, WidgetNode>,
+    parent: NodeId,
+    w: &Widget,
+) {
+    let n = model.tree.append(parent, w.tag);
+    model.tree.set_id(n, w.id.as_deref());
+    let classes: Vec<&str> = w.classes.iter().map(String::as_str).collect();
+    model.tree.set_classes(n, &classes);
+    if model.props.len() <= n {
+        model.props.resize(n + 1, Default::default());
+    }
+    let leaf = matches!(w.tag, "label" | "image");
+    model.props[n] = noren_core::layout::NodeProps {
+        kind: if leaf {
+            NodeKind::Leaf
+        } else {
+            NodeKind::Box {
+                vertical: false,
+                spacing: 0.0,
+            }
+        },
+        visible: !w.hidden,
+        droppable: w.droppable,
+        ..Default::default()
+    };
+    if w.tag == "image" {
+        labels.insert(
+            n,
+            Label {
+                image: w.image.clone(),
+                image_size: w.image_size,
+                image_aspect: w.image_aspect,
+                ..Default::default()
+            },
+        );
+    } else if w.tag == "label" {
+        labels.insert(
+            n,
+            Label {
+                text: w.text.clone(),
+                markup: w.markup,
+                min_length: w.min_length,
+                max_length: w.max_length,
+                ..Default::default()
+            },
+        );
+    }
+    if w.key.is_some() || w.tooltip.is_some() {
+        widgets.insert(
+            n,
+            WidgetNode {
+                key: w.key.clone(),
+                tooltip: w.tooltip.clone(),
+            },
+        );
+    }
+    for c in &w.children {
+        add_widget(model, labels, widgets, n, c);
+    }
+}
+
 /// Restyles a bar around its running transitions and animations (NORE-188..190).
 fn restyle_animated(styler: &Styler, bar: &mut Bar, reduce_motion: bool) {
     let shown = bar.animator.restore(&mut bar.styles);
@@ -1815,17 +2048,29 @@ pub fn spawn_animation_ticker() {
 
 /// Whether the visibility poller should run.
 static POLL: AtomicBool = AtomicBool::new(false);
+/// Some bar hides over fullscreen apps (`fullscreen: "hide"`).
+static FULLSCREEN_POLL: AtomicBool = AtomicBool::new(false);
 
 /// Polls ⌘ and the pointer ten times a second while some bar needs them.
 pub fn spawn_visibility_poller() {
     std::thread::Builder::new()
         .name("noren-visibility".into())
-        .spawn(|| loop {
-            std::thread::sleep(std::time::Duration::from_millis(100));
-            if POLL.load(Ordering::Relaxed) {
-                noren_macos::on_main(|_| {
-                    with_app(|app| app.poll_visibility());
-                });
+        .spawn(|| {
+            for tick in 0u64.. {
+                std::thread::sleep(std::time::Duration::from_millis(100));
+                if POLL.load(Ordering::Relaxed) {
+                    noren_macos::on_main(|_| {
+                        with_app(|app| app.poll_visibility());
+                    });
+                }
+                // Fullscreen apps, twice a second: the window list is read here, off the
+                // main thread.
+                if tick % 5 == 0 && FULLSCREEN_POLL.load(Ordering::Relaxed) {
+                    let windows = noren_macos::windows::app_windows();
+                    noren_macos::on_main(move |_| {
+                        with_app(|app| app.update_fullscreen(&windows));
+                    });
+                }
             }
         })
         .expect("spawn visibility thread");

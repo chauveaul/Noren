@@ -9,6 +9,8 @@
 //!
 //! `toggle` flips the user switch, which hides the bar in any mode.
 
+use crate::geometry::Rect;
+
 /// A bar mode.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Mode {
@@ -63,6 +65,10 @@ pub struct Visibility {
     pub modifier_held: bool,
     /// The pointer is at the bar's edge or over the bar (autohide).
     pub pointer_near: bool,
+    /// noren's `fullscreen: "hide"`.
+    pub hide_in_fullscreen: bool,
+    /// A fullscreen window fills the bar's display (see [`fills_display`]).
+    pub fullscreen: bool,
 }
 
 /// What the window should do.
@@ -85,6 +91,14 @@ impl Visibility {
 
     pub fn shown(&self) -> Shown {
         if !self.user_visible {
+            return Shown {
+                visible: false,
+                on_top: false,
+            };
+        }
+        // Over a fullscreen app only hide mode's ⌘ brings the bar back.
+        let revealed = self.mode == Mode::Hide && self.modifier_held;
+        if self.hide_in_fullscreen && self.fullscreen && !revealed {
             return Shown {
                 visible: false,
                 on_top: false,
@@ -114,6 +128,18 @@ impl Visibility {
     pub fn needs_polling(&self) -> bool {
         self.user_visible && (self.mode == Mode::Hide || self.autohide)
     }
+}
+
+/// Whether a normal window at `win` fills a display as a fullscreen app does: edge to edge,
+/// from the display top (or, on a notched display, the bottom of the notch strip, where macOS
+/// puts fullscreen apps) to the bottom. Tiled and maximized windows start below the menu bar
+/// strip plus a gap, so they don't count.
+pub fn fills_display(win: Rect, display: Rect, notch_height: f64) -> bool {
+    const SLACK: f64 = 1.0;
+    win.x <= display.x + SLACK
+        && win.x + win.w >= display.x + display.w - SLACK
+        && win.y <= display.y + notch_height + SLACK
+        && win.y + win.h >= display.y + display.h - SLACK
 }
 
 /// A switch request: `toggle`, `show`, `hide`, or a mode name (waybar's `on-sigusr1` values).
@@ -213,6 +239,53 @@ impl Hysteresis {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn fullscreen_hides_when_asked() {
+        // The 14" MacBook Pro: 1800×1169, notch strip 39 pt; makiwm tiles from y = 54.
+        let display = Rect::new(0.0, 0.0, 1800.0, 1169.0);
+        let fullscreen_app = Rect::new(0.0, 39.0, 1800.0, 1130.0);
+        let makiwm_fullscreen = Rect::new(0.0, 0.0, 1800.0, 1169.0);
+        let tiled = Rect::new(16.0, 54.0, 1768.0, 1099.0);
+        let maximized = Rect::new(0.0, 54.0, 1800.0, 1115.0);
+        assert!(fills_display(fullscreen_app, display, 39.0));
+        assert!(fills_display(makiwm_fullscreen, display, 39.0));
+        assert!(!fills_display(tiled, display, 39.0));
+        assert!(!fills_display(maximized, display, 39.0));
+        // Another display to the right: windows there don't fill this one.
+        assert!(!fills_display(
+            Rect::new(1800.0, 0.0, 2560.0, 1440.0),
+            display,
+            39.0
+        ));
+        // A notch-less external display: fullscreen starts at its top.
+        let ext = Rect::new(1800.0, -200.0, 2560.0, 1440.0);
+        assert!(fills_display(
+            Rect::new(1800.0, -200.0, 2560.0, 1440.0),
+            ext,
+            0.0
+        ));
+        assert!(!fills_display(
+            Rect::new(1800.0, -175.0, 2560.0, 1415.0),
+            ext,
+            0.0
+        ));
+
+        let mut v = Visibility::new(Mode::Overlay, false, false);
+        v.fullscreen = true;
+        assert!(v.shown().visible, "fullscreen: show is the default");
+        v.hide_in_fullscreen = true;
+        assert!(!v.shown().visible);
+        v.fullscreen = false;
+        assert!(v.shown().visible);
+        // Hide mode: ⌘ still reveals the bar over a fullscreen app.
+        let mut h = Visibility::new(Mode::Hide, false, false);
+        h.hide_in_fullscreen = true;
+        h.fullscreen = true;
+        assert!(!h.shown().visible);
+        h.modifier_held = true;
+        assert!(h.shown().visible);
+    }
 
     #[test]
     fn modes() {

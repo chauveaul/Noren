@@ -45,6 +45,40 @@ pub struct ModuleSlot {
     pub group: Option<usize>,
 }
 
+/// Module types drawn as a box of child widgets rather than one label.
+pub fn is_box_module(kind: &str) -> bool {
+    matches!(
+        kind,
+        "niri/workspaces"
+            | "hyprland/workspaces"
+            | "sway/workspaces"
+            | "river/tags"
+            | "dwl/tags"
+            | "wlr/workspaces"
+            | "ext/workspaces"
+            | "aerospace/workspaces"
+            | "yabai/workspaces"
+            | "macos/spaces"
+            | "wlr/taskbar"
+            | "tray"
+            | "privacy"
+    ) || is_icon_label(kind)
+}
+
+/// Modules drawn like waybar's `AIconLabel`: `box#<name>.module > [image, label]`, the image
+/// `icon-spacing` (default 8) from the label.
+pub fn is_icon_label(kind: &str) -> bool {
+    matches!(
+        kind,
+        "niri/window"
+            | "hyprland/window"
+            | "sway/window"
+            | "aerospace/window"
+            | "yabai/window"
+            | "macos/window"
+    )
+}
+
 /// A slider module's nodes.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Slider {
@@ -416,6 +450,35 @@ impl Builder<'_> {
             return;
         }
 
+        if is_box_module(kind) {
+            // GTK: the module is a box of buttons or images (`box#workspaces.module`,
+            // `box#tray.module`); the module runtime fills it.
+            let vertical = parent_vertical;
+            let (key, default) = if is_icon_label(kind) {
+                ("icon-spacing", 8.0)
+            } else {
+                ("spacing", 0.0)
+            };
+            let spacing = module_config
+                .get(key)
+                .and_then(Value::as_f64)
+                .unwrap_or(default) as f32;
+            let b = self.boxed(wrapper, vertical, spacing);
+            self.tree.set_id(b, Some(&css_id(kind)));
+            let mut classes = vec![if vertical { "vertical" } else { "horizontal" }, "module"];
+            classes.extend(instance);
+            self.tree.set_classes(b, &classes);
+            self.modules.push(ModuleSlot {
+                name: name.into(),
+                kind: kind.into(),
+                section,
+                wrapper,
+                node: b,
+                group,
+            });
+            return;
+        }
+
         let label = self.tree.append(wrapper, "label");
         self.tree.set_id(label, Some(&css_id(kind)));
         let mut classes = vec!["module"];
@@ -643,14 +706,14 @@ mod tests {
         assert_eq!(
             names,
             [
-                "label#workspaces.module",
+                "box#workspaces.horizontal.module",
                 "label#custom-media.module",
                 "label#clock.module",
                 "box#hw.vertical",
                 "label#cpu.module",
                 "label#memory.module",
                 "label#battery.module.bat2",
-                "label#tray.module"
+                "box#tray.horizontal.module"
             ]
         );
         assert_eq!(t.describe(t.parent(m.modules[0].node).unwrap()), "widget");
@@ -761,5 +824,18 @@ mod tests {
         assert_eq!(Slider::highlight_len(2.0, 110.0, 10.0), 100.0);
         assert_eq!(Slider::value_at(55.0, 0.0, 110.0, 10.0), 0.5);
         assert_eq!(Slider::value_at(-5.0, 0.0, 110.0, 10.0), 0.0);
+    }
+
+    #[test]
+    fn box_modules() {
+        let config = json!({"modules-left": ["niri/workspaces"], "modules-right": ["tray"], "tray": {"spacing": 10}});
+        let m = BarModel::new(&config, &macbook());
+        let ws = &m.modules[0];
+        assert_eq!(m.tree.describe(ws.node), "box#workspaces.horizontal.module");
+        assert_eq!(
+            m.tree.describe(m.modules[1].node),
+            "box#tray.horizontal.module"
+        );
+        assert!(m.tree.children(ws.node).is_empty());
     }
 }
