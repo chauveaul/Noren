@@ -717,6 +717,7 @@ impl App {
             outputs.push(OutputInfo {
                 name: bar.display.name.clone(),
                 connector: bar.display.connector.clone(),
+                display_id: bar.display.id,
             });
             for (s, m) in bar.model.modules.iter().enumerate() {
                 if let Some(r) = noren_modules::registration(&m.name) {
@@ -1598,14 +1599,24 @@ impl App {
     fn dispatch(&mut self, i: usize, slot: usize, event: &str) {
         let bar = &self.bars[i];
         let name = bar.model.modules[slot].name.clone();
+        let actions_only = noren_core::bar::clicks_are_actions(&bar.model.modules[slot].kind);
         let cfg = bar.config.get(&name);
         let mut ran = false;
-        if let Some(cmd) = cfg.and_then(|c| c.get(event)).and_then(Value::as_str) {
+        if let Some(cmd) = cfg
+            .and_then(|c| c.get(event))
+            .and_then(Value::as_str)
+            .filter(|_| !actions_only)
+        {
             tracing::debug!(module = %name, event, "running {cmd:?}");
             let _rt = self.host.handle();
             let _g = _rt.enter();
             noren_modules::exec::spawn_detached(cmd, &[]);
             ran = true;
+        }
+        if cfg.and_then(|c| c.get("menu")).and_then(Value::as_str) == Some(event) {
+            if let Some(c) = cfg {
+                self.open_menu(&name, c);
+            }
         }
         let action = cfg
             .and_then(|c| c.get("actions"))
@@ -1633,6 +1644,70 @@ impl App {
                 target,
             },
         );
+    }
+
+    /// waybar's module menu (NORE-250): `menu-file` (GtkBuilder XML) as a native menu at the
+    /// pointer; the picked item's `menu-actions` command runs.
+    fn open_menu(&self, module: &str, cfg: &Value) {
+        let Some(file) = cfg.get("menu-file").and_then(Value::as_str) else {
+            tracing::warn!(module, "`menu` is set but `menu-file` isn't");
+            return;
+        };
+        let path =
+            noren_config::expand::expand_path(file, None, &noren_config::expand::process_var)
+                .into_iter()
+                .next();
+        let parsed = path
+            .as_ref()
+            .ok_or_else(|| format!("can't expand {file}"))
+            .and_then(|p| std::fs::read_to_string(p).map_err(|e| format!("{}: {e}", p.display())))
+            .and_then(|xml| noren_config::menu::parse(&xml));
+        let tree = match parsed {
+            Ok(t) => t,
+            Err(e) => {
+                tracing::warn!(module, "menu-file: {e}");
+                return;
+            }
+        };
+        let mut ids: Vec<String> = vec![];
+        fn convert(
+            items: &[noren_config::menu::MenuItem],
+            ids: &mut Vec<String>,
+        ) -> Vec<noren_macos::menu::Item> {
+            items
+                .iter()
+                .map(|it| match it {
+                    noren_config::menu::MenuItem::Separator => noren_macos::menu::Item::separator(),
+                    noren_config::menu::MenuItem::Item {
+                        id,
+                        label,
+                        children,
+                    } => {
+                        ids.push(id.clone());
+                        let n = ids.len() - 1;
+                        noren_macos::menu::Item {
+                            children: convert(children, ids),
+                            ..noren_macos::menu::Item::action(label.clone(), n)
+                        }
+                    }
+                })
+                .collect()
+        }
+        let items = convert(&tree, &mut ids);
+        let actions = cfg.get("menu-actions").cloned().unwrap_or(Value::Null);
+        let rt = self.host.handle();
+        noren_macos::menu::pick_on_main(items, move |picked| {
+            let Some(id) = picked.and_then(|i| ids.get(i)) else {
+                return;
+            };
+            match actions.get(id).and_then(Value::as_str) {
+                Some(cmd) => {
+                    let _g = rt.enter();
+                    noren_modules::exec::spawn_detached(cmd, &[]);
+                }
+                None => tracing::debug!("menu item {id:?} has no menu-actions entry"),
+            }
+        });
     }
 
     /// A watched file changed. Like waybar, changes apply on their own only with

@@ -36,6 +36,7 @@ async fn run(config: Value, done: impl Fn(&Content) -> bool) -> Content {
         OutputInfo {
             name: "Built-in Retina Display".into(),
             connector: "eDP-1".into(),
+            ..Default::default()
         },
         Publisher::new(1, sink.clone()),
         noren_modules::custom::create,

@@ -79,6 +79,148 @@ pub fn validate(cli: &Cli, path: Option<PathBuf>, strict: bool) -> Result<i32> {
     })
 }
 
+/// `noren brightness [value] [--device d]`: prints, or sets then prints, a display's brightness.
+#[cfg(feature = "power")]
+pub fn brightness(value: Option<&str>, device: Option<&str>) -> Result<()> {
+    use noren_modules::backlight::{pick, Device};
+    let devices: Vec<Device> = noren_macos::brightness::panels()
+        .into_iter()
+        .map(|p| Device {
+            id: p.id,
+            builtin: p.builtin,
+            percent: p.brightness as f64 * 100.0,
+        })
+        .collect();
+    let Some(d) = pick(&devices, device) else {
+        anyhow::bail!(
+            "no display with adjustable brightness{}",
+            device.map(|d| format!(" named {d:?}")).unwrap_or_default()
+        );
+    };
+    if let Some(v) = value {
+        let target = noren_modules::percent::parse(v, d.percent, "brightness")
+            .map_err(anyhow::Error::msg)?;
+        if !noren_macos::brightness::set(d.id, (target / 100.0) as f32) {
+            anyhow::bail!("couldn't set display {}'s brightness", d.id);
+        }
+    }
+    let now = noren_macos::brightness::get(d.id).unwrap_or_default() * 100.0;
+    println!("{:.0}%", now);
+    Ok(())
+}
+
+/// `noren sensors`: every temperature sensor, by name, with its `thermal-zone` index. `*`
+/// marks what the `temperature` module shows by default.
+#[cfg(feature = "system")]
+pub fn sensors(json: bool) {
+    use noren_modules::temperature::{select, zone_names, Config};
+    let readings: Vec<(String, f64)> = noren_macos::sensors::temperatures()
+        .into_iter()
+        .map(|r| (r.name, r.celsius))
+        .collect();
+    let names = zone_names(&readings);
+    let default = Config::from_config(&serde_json::json!({}));
+    let rows: Vec<(usize, String, f64, bool)> = names
+        .iter()
+        .enumerate()
+        .map(|(zone, name)| {
+            let mine: Vec<f64> = readings
+                .iter()
+                .filter(|(n, _)| n == name)
+                .map(|(_, c)| *c)
+                .collect();
+            let avg = mine.iter().sum::<f64>() / mine.len().max(1) as f64;
+            // Part of the default pick if dropping it changes the default reading.
+            let without: Vec<(String, f64)> = readings
+                .iter()
+                .filter(|(n, _)| n != name)
+                .cloned()
+                .collect();
+            let used = select(&readings, &default) != select(&without, &default);
+            (zone, name.clone(), avg, used)
+        })
+        .collect();
+    if json {
+        let v: Vec<serde_json::Value> = rows
+            .iter()
+            .map(|(zone, name, c, used)| {
+                serde_json::json!({"thermal-zone": zone, "name": name, "celsius": (c * 10.0).round() / 10.0, "default": used})
+            })
+            .collect();
+        println!("{}", serde_json::to_string_pretty(&v).unwrap_or_default());
+        return;
+    }
+    if rows.is_empty() {
+        println!("no temperature sensors found");
+        return;
+    }
+    println!("zone  sensor              °C");
+    for (zone, name, c, used) in &rows {
+        println!(
+            "{zone:>4}  {name:<18} {c:>5.1}{}",
+            if *used { "  *" } else { "" }
+        );
+    }
+    if let Some(c) = select(&readings, &default) {
+        println!(
+            "
+* the default `temperature` reading: {c:.1} °C (the hottest)"
+        );
+    }
+}
+
+/// yabai events after which `yabai/*` should re-read.
+const YABAI_EVENTS: &[&str] = &[
+    "space_changed",
+    "display_changed",
+    "window_focused",
+    "window_created",
+    "window_destroyed",
+    "window_title_changed",
+    "application_front_switched",
+];
+
+/// `noren yabai-signals [--remove]`.
+pub fn yabai_signals(remove: bool) -> Result<()> {
+    let exe = std::env::current_exe()?;
+    let update = format!(
+        "{} msg update yabai/workspaces; {} msg update yabai/window",
+        exe.display(),
+        exe.display()
+    );
+    let mut failed = 0;
+    for ev in YABAI_EVENTS {
+        let label = format!("noren_{ev}");
+        let args: Vec<String> = if remove {
+            vec!["-m".into(), "signal".into(), "--remove".into(), label]
+        } else {
+            vec![
+                "-m".into(),
+                "signal".into(),
+                "--add".into(),
+                format!("label={label}"),
+                format!("event={ev}"),
+                format!("action={update}"),
+            ]
+        };
+        let ok = std::process::Command::new("yabai")
+            .args(&args)
+            .status()
+            .map(|s| s.success())
+            .unwrap_or(false);
+        if !ok {
+            failed += 1;
+        }
+        if !remove {
+            println!("yabai -m signal --add label=noren_{ev} event={ev} action=\"{update}\"");
+        }
+    }
+    if failed > 0 {
+        anyhow::bail!("{failed} yabai signal command(s) failed: is yabai running?");
+    }
+    Ok(())
+}
+
 pub fn print_schema() {
     let s = serde_json::to_string_pretty(&noren_config::json_schema()).expect("serializable");
     print_raw(&s);
@@ -223,6 +365,14 @@ pub fn doctor(cli: &Cli) -> Result<i32> {
                 (None, _) => "only Noren.app can ask (scripts/bundle.sh)".to_string(),
                 (Some(_), Some(s)) => format!("{s:?} for this app"),
                 (Some(_), None) => "CoreLocation unavailable".to_string(),
+            }
+        );
+        println!(
+            "· Bluetooth (bluetooth, upower peripherals): {}",
+            if noren_macos::bluetooth::permitted() {
+                "this app may ask (System Settings → Privacy & Security → Bluetooth)"
+            } else {
+                "only Noren.app can read it (scripts/bundle.sh); Magic peripherals' batteries still show"
             }
         );
     }

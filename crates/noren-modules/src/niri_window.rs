@@ -10,12 +10,17 @@ use noren_format::{markup, Args};
 use serde_json::Value;
 
 use crate::label::{LabelConfig, LabelState, Render};
-use crate::niri::{self, State};
+use crate::niri::State;
 use crate::rewrite::Rules;
 use crate::runtime::{BoxFuture, Command, Content, Ctx, Module, OutputInfo, Widget};
 
 pub fn create(config: &Value) -> Box<dyn Module> {
-    Box::new(Window(Config::from(config)))
+    create_for(config, crate::wm::Backend::Niri)
+}
+
+/// The same module on another window manager's state (`aerospace/window`, …).
+pub fn create_for(config: &Value, backend: crate::wm::Backend) -> Box<dyn Module> {
+    Box::new(Window(Config::from(config), backend))
 }
 
 struct Config {
@@ -46,14 +51,14 @@ impl From<&Value> for Config {
     }
 }
 
-struct Window(Config);
+struct Window(Config, crate::wm::Backend);
 
 impl Module for Window {
     fn run(self: Box<Self>, mut ctx: Ctx) -> BoxFuture {
         Box::pin(async move {
             let cfg = self.0;
             let mut label = LabelState::default();
-            let sub = niri::subscribe();
+            let sub = crate::wm::subscribe(self.1);
             let mut rx = sub.rx.clone();
             loop {
                 let content = render(&cfg, &label, &rx.borrow_and_update(), &ctx.output);
@@ -64,6 +69,7 @@ impl Module for Window {
                         Some(Command::Event { name, .. }) => {
                             label.handle_event(&cfg.label, &name);
                         }
+                        Some(Command::Refresh) => crate::wm::refresh(self.1),
                         Some(_) => {}
                         None => return,
                     },
@@ -83,10 +89,7 @@ fn sanitize(s: &str) -> String {
 fn render(cfg: &Config, label: &LabelState, state: &State, out: &OutputInfo) -> Content {
     let ws = state.workspaces.iter().find(|w| {
         if cfg.separate_outputs {
-            w.is_active
-                && w.output
-                    .as_deref()
-                    .is_some_and(|o| o == out.connector || o == out.name)
+            w.is_active && w.output.as_deref().is_some_and(|o| out.matches(o))
         } else {
             w.is_focused
         }
@@ -192,6 +195,7 @@ mod tests {
         OutputInfo {
             name: "Built-in Retina Display".into(),
             connector: "Built-in Retina Display".into(),
+            ..Default::default()
         }
     }
 

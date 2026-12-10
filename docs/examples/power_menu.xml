@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- A power menu for noren (waybar's menu-file format). See power_menu.md. -->
+<interface>
+  <object class="GtkMenu" id="menu">
+    <child><object class="GtkMenuItem" id="lock"><property name="label">Lock Screen</property></object></child>
+    <child><object class="GtkMenuItem" id="sleep"><property name="label">Sleep</property></object></child>
+    <child><object class="GtkSeparatorMenuItem" id="sep1"/></child>
+    <child><object class="GtkMenuItem" id="logout"><property name="label">Log Out…</property></object></child>
+    <child><object class="GtkMenuItem" id="restart"><property name="label">Restart…</property></object></child>
+    <child><object class="GtkMenuItem" id="shutdown"><property name="label">Shut Down…</property></object></child>
+  </object>
+</interface>

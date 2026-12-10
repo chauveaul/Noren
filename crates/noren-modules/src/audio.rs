@@ -264,25 +264,7 @@ fn render(cfg: &Config, st: &LabelState, snap: &Snapshot) -> Content {
 /// `noren audio volume` arguments: `+5%`, `-5%`, `40%`, `40`, `0.4` (a fraction below 1 with a
 /// dot). Returns the new volume in percent.
 pub fn parse_volume(arg: &str, current: u16) -> Result<u16, String> {
-    let a = arg.trim();
-    let (sign, rest) = match a.chars().next() {
-        Some('+') => (1.0, &a[1..]),
-        Some('-') => (-1.0, &a[1..]),
-        _ => (0.0, a),
-    };
-    let num = rest.trim_end_matches('%');
-    let mut v: f64 = num
-        .parse()
-        .map_err(|_| format!("not a volume: {arg:?} (try +5%, -5% or 40%)"))?;
-    if !rest.ends_with('%') && num.contains('.') && v <= 1.0 {
-        v *= 100.0;
-    }
-    let target = if sign == 0.0 {
-        v
-    } else {
-        current as f64 + sign * v
-    };
-    Ok(target.round().clamp(0.0, 100.0) as u16)
+    crate::percent::parse(arg, current as f64, "volume").map(|v| v.round() as u16)
 }
 
 /// The volume after one scroll step, as waybar's `changeVolume`.

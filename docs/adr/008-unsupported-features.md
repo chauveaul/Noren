@@ -91,7 +91,8 @@ instead of crashing the bar.
 | `IOKit` SPI | `IOHIDEventSystemClientCreate/SetMatching/CopyServices`, `IOHIDServiceClientCopyEvent/CopyProperty`, `IOHIDEventGetFloatValue` | `temperature` | module hidden |
 | `IOKit` SPI | `IOAVServiceCreateWithService`, `IOAVServiceReadI2C`, `IOAVServiceWriteI2C` | `backlight` (external DDC) | external displays not listed |
 | `DisplayServices.framework` | `DisplayServicesGetBrightness/SetBrightness/CanChangeBrightness` | `backlight` (built-in) | `CoreDisplay_Display_GetUserBrightness` read-only |
-| `MediaRemote.framework` | `MRMediaRemoteGetNowPlayingInfo`, `…ApplicationPID`, `MRMediaRemoteSendCommand` | `mpris` (loaded inside `/usr/bin/perl`, see `sensors.md`) | AppleScript backend (Music, Spotify) |
+| `MediaRemote.framework` | `MRMediaRemoteGetNowPlayingInfo`, `…ApplicationPID`, `…ApplicationIsPlaying`, `MRMediaRemoteRegisterForNowPlayingNotifications`, `MRMediaRemoteSendCommand`, `MRMediaRemoteSetElapsedTime` | `mpris` (loaded inside `/usr/bin/perl`, see `sensors.md`) | AppleScript backend (Music, Spotify) |
+| `SkyLight.framework` | `SLSMainConnectionID`, `SLSCopyManagedDisplaySpaces` | `macos/spaces`, `workspaces` without a WM | module hidden |
 
 Public but permission-gated: Accessibility (tray, hide mode), Screen Recording (tray icons),
 Location (SSID), Bluetooth. `noren doctor` reports each one, and modules that lack their

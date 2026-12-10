@@ -554,7 +554,7 @@ dependencies = [
 
 [[package]]
 name = "noren"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "anyhow",
  "clap",
@@ -575,9 +575,10 @@ dependencies = [
 
 [[package]]
 name = "noren-config"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "glob",
+ "roxmltree",
  "serde",
  "serde_json",
  "thiserror",
@@ -586,7 +587,7 @@ dependencies = [
 
 [[package]]
 name = "noren-core"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "noren-css",
  "serde_json",
@@ -597,7 +598,7 @@ dependencies = [
 
 [[package]]
 name = "noren-css"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "cssparser",
  "insta",
@@ -606,7 +607,7 @@ dependencies = [
 
 [[package]]
 name = "noren-format"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "chrono",
  "noren-config",
@@ -618,7 +619,7 @@ dependencies = [
 
 [[package]]
 name = "noren-ipc"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "libc",
  "serde",
@@ -628,7 +629,7 @@ dependencies = [
 
 [[package]]
 name = "noren-macos"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "block2",
  "dispatch2",
@@ -647,7 +648,7 @@ dependencies = [
 
 [[package]]
 name = "noren-modules"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "chrono",
  "jiff",
@@ -663,8 +664,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "noren-plugin"
+version = "0.0.2"
+dependencies = [
+ "serde_json",
+]
+
+[[package]]
 name = "noren-render"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "noren-core",
  "noren-css",

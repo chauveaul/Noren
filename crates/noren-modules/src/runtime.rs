@@ -232,6 +232,18 @@ pub struct OutputInfo {
     pub name: String,
     /// The connector-style name (`eDP-1`), or the makiwm output name.
     pub connector: String,
+    /// The `CGDirectDisplayID` (0 if unknown).
+    pub display_id: u32,
+}
+
+impl OutputInfo {
+    /// Whether a window manager's output name means this display: its connector, its name, or
+    /// `display:<CGDirectDisplayID>` (how the yabai and Spaces backends name displays).
+    pub fn matches(&self, name: &str) -> bool {
+        name == self.connector
+            || name == self.name
+            || (self.display_id != 0 && name == format!("display:{}", self.display_id))
+    }
 }
 
 /// Where module output goes. Implemented by the host.

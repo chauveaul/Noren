@@ -345,7 +345,7 @@
   },
   "backlight": {
    "status": "🔁",
-   "backend": "DisplayServices (built-in) + DDC/CI over IOAVService (external); see docs/spikes/sensors.md",
+   "backend": "DisplayServices: the built-in panel and Apple displays it drives; DDC/CI for other external monitors isn't built yet (NORE-323)",
    "alternative": "",
    "options": [
     {
@@ -362,7 +362,7 @@
      "default": "",
      "desc": "The name of the preferred backlight device to display. If left empty, a device will be chosen automatically. Both screen backlights (the udev *backlight* subsystem) and keyboard backlights (LEDs in the udev *leds* subsystem, e.g. *white:kbd_backlight*) are supported; name such an LED here to control it. When left empty, a screen backlight is always preferred for automatic selection.",
      "status": "🔁",
-     "note": "display name (`Built-in Retina Display`) or `external:N`"
+     "note": "`builtin` (or `eDP-1`) or a CoreGraphics display id; default: the built-in panel"
     },
     {
      "name": "format",
@@ -505,7 +505,7 @@
      "type": "double",
      "default": "0.0",
      "desc": "The minimum brightness when scrolling down, as a percentage of the device's maximum brightness. Values are clamped to [0, 100]. The lower limit is the smallest device value whose percentage is at least the configured minimum. Scrolling down leaves a brightness already below this limit unchanged. Non-finite values disable scroll adjustment.",
-     "status": "🔁",
+     "status": "✅",
      "note": ""
     },
     {
@@ -561,25 +561,25 @@
     {
      "name": "{percent}",
      "desc": "The current brightness in percent.",
-     "status": "🔁",
+     "status": "✅",
      "note": ""
     },
     {
      "name": "{percent_exp}",
      "desc": "The current brightness in percent, adjusted with a power curve to better match perceived brightness.",
-     "status": "🔁",
+     "status": "✅",
      "note": ""
     },
     {
      "name": "{icon}",
      "desc": "The icon from *format-icons* chosen according to *{percent}*.",
-     "status": "🔁",
+     "status": "✅",
      "note": ""
     },
     {
      "name": "{icon_exp}",
      "desc": "The icon from *format-icons* chosen according to *{percent_exp}*.",
-     "status": "🔁",
+     "status": "✅",
      "note": ""
     }
    ],
@@ -1003,7 +1003,7 @@
   },
   "bluetooth": {
    "status": "🔁",
-   "backend": "IOBluetooth (connected devices, battery via `BatteryPercent`); needs the Bluetooth permission",
+   "backend": "IOBluetooth, only inside Noren.app (the Bluetooth permission; a bare binary shows `no-controller`); peripheral batteries from IOBluetooth and the IORegistry; polled every `interval` (5 s); no `disabled` (rfkill) state and no discoverable/discovering/pairable classes",
    "alternative": "",
    "options": [
     {
@@ -1012,7 +1012,7 @@
      "default": "",
      "desc": "Use the controller with the defined alias. Otherwise, a random controller is used. Recommended to define when there is more than 1 controller available to the system.",
      "status": "🔁",
-     "note": "Linux identifier; macOS meaning per the module backend"
+     "note": "macOS has one controller"
     },
     {
      "name": "controller-alias",
@@ -1043,8 +1043,8 @@
      "type": "string",
      "default": "",
      "desc": "This format is used when the displayed controller is disabled.",
-     "status": "✅",
-     "note": ""
+     "status": "❌",
+     "note": "no rfkill on macOS"
     },
     {
      "name": "format-off",
@@ -1195,8 +1195,8 @@
      "type": "string",
      "default": "",
      "desc": "This format is used when the displayed controller is disabled.",
-     "status": "✅",
-     "note": ""
+     "status": "❌",
+     "note": "no rfkill on macOS"
     },
     {
      "name": "tooltip-format-off",
@@ -1375,7 +1375,7 @@
   },
   "cava": {
    "status": "🔁",
-   "backend": "CoreAudio process tap (macOS 14.2+) + built-in FFT; or the `cava` binary in raw mode",
+   "backend": "raw frontend only: a CoreAudio process tap (macOS 14.2+, inside Noren.app, System Audio Recording permission) + a built-in FFT with cava's smoothing; `method`/`source`/`sample_*`/`cava_config`/`raw_target` and the GLSL frontend don't apply; `input_delay` defaults to 0",
    "alternative": "",
    "options": [
     {
@@ -1713,7 +1713,7 @@
   },
   "cffi": {
    "status": "🔁",
-   "backend": "noren's own plugin ABI (ADR-006); waybar CFFI binaries are GTK-based and can't load",
+   "backend": "noren's own C ABI (ADR-006, docs/plugins.md): plugins return custom-style JSON instead of GTK widgets; `module_path` and config entries as in waybar; waybar CFFI binaries can't load",
    "alternative": "",
    "options": [
     {
@@ -4740,7 +4740,7 @@
   },
   "idle-inhibitor": {
    "status": "🔁",
-   "backend": "IOPMAssertionCreateWithName(PreventUserIdleDisplaySleep)",
+   "backend": "a shared PreventUserIdleDisplaySleep power assertion; `timeout`/`wait-for-activity` (HID idle time)/`dynamic-timeouts`; scrolling keeps the status (waybar turns it off); no `signal` (SIGRTMIN)",
    "alternative": "",
    "options": [
     {
@@ -5004,7 +5004,7 @@
   },
   "image": {
    "status": "✅",
-   "backend": "NSImage/CGImageSource; same `path`/`exec` contract",
+   "backend": "same `path`/`exec` contract, `multiple` + `entries`; any noren image source (`sf:`, `app:`) works as a path; drawn as `box#image > image`",
    "alternative": "",
    "options": [
     {
@@ -6513,7 +6513,7 @@
   },
   "mpd": {
    "status": "✅",
-   "backend": "MPD's TCP protocol; mpd runs on macOS",
+   "backend": "MPD's protocol over TCP or a Unix socket with `idle` push; `{elapsedTime}`/`{totalTime}` are durations (`{elapsedTime:%M:%S}`)",
    "alternative": "",
    "options": [
     {
@@ -6991,7 +6991,7 @@
   },
   "mpris": {
    "status": "🔁",
-   "backend": "MediaRemote through the perl adapter; AppleScript fallback; see docs/spikes/sensors.md",
+   "backend": "macOS Now Playing (any app, browsers too) through noren's MediaRemote adapter in /usr/bin/perl; `\"backend\": \"applescript\"` polls Music/Spotify instead; `{player}` is the app name lower-cased",
    "alternative": "",
    "options": [
     {
@@ -7798,8 +7798,8 @@
    "config_name": "network"
   },
   "niri-language": {
-   "status": "✅",
-   "backend": "makiwm speaks niri's IPC (`$MAKIWM_SOCKET` / `$NIRI_SOCKET`)",
+   "status": "🔁",
+   "backend": "the layout is macOS's current input source (makiwm mirrors it; its layout report is the fallback); `{short}`/`{variant}` map Apple layout ids to xkb names, unknown ones to their language",
    "alternative": "",
    "options": [
     {
@@ -7863,25 +7863,25 @@
     {
      "name": "{short}",
      "desc": "Short name of layout (e.g. \"us\").",
-     "status": "✅",
+     "status": "🔁",
      "note": ""
     },
     {
      "name": "{shortDescription}",
      "desc": "Short description of layout (e.g. \"en\").",
-     "status": "✅",
+     "status": "🔁",
      "note": ""
     },
     {
      "name": "{long}",
      "desc": "Long name of layout (e.g. \"English (Dvorak)\"). Equals to {}.",
-     "status": "✅",
+     "status": "🔁",
      "note": ""
     },
     {
      "name": "{variant}",
      "desc": "Variant of layout (e.g. \"dvorak\").",
-     "status": "✅",
+     "status": "🔁",
      "note": ""
     }
    ],
@@ -8209,7 +8209,7 @@
   },
   "power-profiles-daemon": {
    "status": "🔁",
-   "backend": "Low Power Mode (NSProcessInfo.isLowPowerModeEnabled); switching needs admin (`pmset`)",
+   "backend": "Low Power Mode → `power-saver`, else `balanced`; switching needs admin (`pmset`), so clicks only run `on-click`; `{platform_driver}`/`{driver}` = thermal state (➕ `{thermal_state}`)",
    "alternative": "",
    "options": [
     {
@@ -8287,7 +8287,7 @@
   },
   "privacy": {
    "status": "🔁",
-   "backend": "CoreAudio process list + CoreMediaIO; screen sharing from WindowServer indicators",
+   "backend": "audio-in/audio-out from CoreAudio's process list (macOS 14.2+), screenshare = a camera in use (CoreMediaIO); screen capture and location have no public in-use signal; text tooltip; SF Symbol icons",
    "alternative": "",
    "options": [
     {
@@ -10452,7 +10452,7 @@
   },
   "systemd-failed-units": {
    "status": "🔁",
-   "backend": "launchd: agents/daemons whose last exit status is non-zero (`launchctl list`)",
+   "backend": "launchd: stopped jobs whose last exit status is positive (`launchctl list`); the system domain needs root, so `{system_state}` is `unknown`",
    "alternative": "",
    "options": [
     {
@@ -10635,7 +10635,7 @@
      "default": "",
      "desc": "The thermal zone, as in */sys/class/thermal/*.",
      "status": "🔁",
-     "note": "replaced by `sensor`"
+     "note": "the Nth sensor in `noren sensors`' sorted list"
     },
     {
      "name": "hwmon-path",
@@ -10659,7 +10659,7 @@
      "default": "",
      "desc": "Select a hwmon device by its name (from /sys/class/hwmon/\\*/name), e.g. *amdgpu*. Requires *input-filename* to be set. Cannot be used together with *hwmon-path* or *hwmon-path-abs*.",
      "status": "🔁",
-     "note": ""
+     "note": "replaced by `sensor`"
     },
     {
      "name": "input-filename",
@@ -10675,14 +10675,14 @@
      "default": "",
      "desc": "The substring to search for in */sys/class/hwmon/hwmonX/name* (where hwmonX is any folder in */sys/class/hwmon/*). Waybar will search for every directory in */sys/class/hwmon/* and uses the directory in which the *name* matches *hwmon-by-name*.",
      "status": "🔁",
-     "note": ""
+     "note": "replaced by `sensor`"
     },
     {
      "name": "warning-threshold",
      "type": "integer",
      "default": "",
      "desc": "The threshold before it is considered warning (Celsius).",
-     "status": "🔁",
+     "status": "✅",
      "note": ""
     },
     {
@@ -10690,8 +10690,8 @@
      "type": "integer",
      "default": "",
      "desc": "The threshold before it is considered critical (Celsius).",
-     "status": "🔁",
-     "note": ""
+     "status": "✅",
+     "note": "also the `{icon}` scale, as in waybar"
     },
     {
      "name": "interval",
@@ -10707,7 +10707,7 @@
      "default": "false",
      "desc": "Pause polling while the bar is unmapped from its output, e.g. when the output is disabled or disconnected, and resume once the bar is mapped again. Turning an output off with DPMS does not necessarily unmap the bar: on Hyprland, for example, the bar stays mapped and polling continues while the display is powered off.",
      "status": "🔁",
-     "note": ""
+     "note": "not needed: sensors are read only on the interval"
     },
     {
      "name": "format-warning",
@@ -10890,25 +10890,25 @@
     {
      "name": "{temperatureC}",
      "desc": "Temperature in Celsius.",
-     "status": "🔁",
+     "status": "✅",
      "note": ""
     },
     {
      "name": "{temperatureF}",
      "desc": "Temperature in Fahrenheit.",
-     "status": "🔁",
+     "status": "✅",
      "note": ""
     },
     {
      "name": "{temperatureK}",
      "desc": "Temperature in Kelvin.",
-     "status": "🔁",
+     "status": "✅",
      "note": ""
     },
     {
      "name": "{icon}",
      "desc": "Icon, as selected from *format-icons* based on the current temperature.",
-     "status": "🔁",
+     "status": "✅",
      "note": ""
     }
    ],
@@ -11463,7 +11463,7 @@
   },
   "upower": {
    "status": "🔁",
-   "backend": "IOPowerSources + Bluetooth peripheral batteries",
+   "backend": "IOPowerSources (the Mac's battery) + Bluetooth peripheral batteries; SF Symbol battery icon; the tooltip is text (`{model}` then `tooltip-format`, default `{percentage}`)",
    "alternative": "",
    "options": [
     {
@@ -11472,7 +11472,7 @@
      "default": "",
      "desc": "The battery to monitor. Refer to the https://upower.freedesktop.org/docs/UpDevice.html#UpDevice--native-path Can be obtained using `upower --dump`",
      "status": "🔁",
-     "note": ""
+     "note": "the power source name (`InternalBattery-0`) or a peripheral's Bluetooth address"
     },
     {
      "name": "model",
@@ -11480,7 +11480,7 @@
      "default": "",
      "desc": "The battery to monitor, based on the model. (this option is ignored if *native-path* is given). Can be obtained using `upower --dump`",
      "status": "🔁",
-     "note": ""
+     "note": "a Bluetooth peripheral's name"
     },
     {
      "name": "icon-size",
@@ -11527,16 +11527,16 @@
      "type": "integer",
      "default": "4",
      "desc": "Defines the spacing between the tooltip device name and device battery status.",
-     "status": "✅",
-     "note": ""
+     "status": "❌",
+     "note": "the tooltip is text"
     },
     {
      "name": "tooltip-padding",
      "type": "integer",
      "default": "4",
      "desc": "Defines the spacing between the tooltip window edge and the tooltip content.",
-     "status": "✅",
-     "note": ""
+     "status": "❌",
+     "note": "the tooltip is text"
     },
     {
      "name": "tooltip-format",
@@ -11649,7 +11649,7 @@
   },
   "user": {
    "status": "🔁",
-   "backend": "getpwuid + kern.boottime; avatar from the account picture",
+   "backend": "getpwuid + kern.boottime; `avatar` (default ~/.face) as in waybar; `open-on-click` opens Finder",
    "alternative": "",
    "options": [
     {
@@ -12269,261 +12269,261 @@
    "config_name": "wireplumber"
   },
   "wlr-taskbar": {
-   "status": "❌",
-   "backend": "wlr-foreign-toplevel is a Wayland protocol",
-   "alternative": "`aerospace/window` lists windows; a generic taskbar may follow",
+   "status": "🔁",
+   "backend": "makiwm's windows (when connected) or the Dock's regular apps; actions activate/minimize (hide app)/minimize-raise/close/fullscreen/maximize (the last two makiwm only); no squash-list, icon-theme, homogeneous, bar-css-states or drag reordering",
+   "alternative": "",
    "options": [
     {
      "name": "all-outputs",
      "type": "bool",
      "default": "false",
      "desc": "If set to false applications on the waybar's current output will be shown. Otherwise, all applications are shown.",
-     "status": "❌",
-     "note": "module unavailable (wlr-foreign-toplevel is a Wayland protocol)"
+     "status": "🔁",
+     "note": ""
     },
     {
      "name": "bar-css-states",
      "type": "bool",
      "default": "false",
      "desc": "If set to true, application state is exposed as CSS classes on the Waybar window. Maximized and fullscreen state is aggregated across applications known to belong to the active workspace. See *Bar state style* below.",
-     "status": "❌",
-     "note": "module unavailable (wlr-foreign-toplevel is a Wayland protocol)"
+     "status": "🔁",
+     "note": ""
     },
     {
      "name": "format",
      "type": "string",
      "default": "{icon}",
      "desc": "The format, how information should be displayed.",
-     "status": "❌",
-     "note": "module unavailable (wlr-foreign-toplevel is a Wayland protocol)"
+     "status": "✅",
+     "note": ""
     },
     {
      "name": "icon-theme",
      "type": "array|string",
      "default": "",
      "desc": "The names of the icon-themes that should be used to find an icon. The list will be traversed from left to right. If omitted, the system default will be used.",
-     "status": "❌",
-     "note": "module unavailable (wlr-foreign-toplevel is a Wayland protocol)"
+     "status": "🔁",
+     "note": ""
     },
     {
      "name": "icon-size",
      "type": "integer",
      "default": "16",
      "desc": "The size of the icon.",
-     "status": "❌",
-     "note": "module unavailable (wlr-foreign-toplevel is a Wayland protocol)"
+     "status": "🔁",
+     "note": ""
     },
     {
      "name": "markup",
      "type": "bool",
      "default": "false",
      "desc": "If set to true, pango markup will be accepted in format and tooltip-format.",
-     "status": "❌",
-     "note": "module unavailable (wlr-foreign-toplevel is a Wayland protocol)"
+     "status": "🔁",
+     "note": ""
     },
     {
      "name": "tooltip",
      "type": "bool",
      "default": "true",
      "desc": "If set to false no tooltip will be shown.",
-     "status": "❌",
-     "note": "module unavailable (wlr-foreign-toplevel is a Wayland protocol)"
+     "status": "✅",
+     "note": ""
     },
     {
      "name": "tooltip-format",
      "type": "string",
      "default": "{title}",
      "desc": "The format, how information in the tooltip should be displayed.",
-     "status": "❌",
-     "note": "module unavailable (wlr-foreign-toplevel is a Wayland protocol)"
+     "status": "✅",
+     "note": ""
     },
     {
      "name": "active-first",
      "type": "bool",
      "default": "false",
      "desc": "If set to true, always reorder the tasks in the taskbar so that the currently active one is first. Otherwise don't reorder.",
-     "status": "❌",
-     "note": "module unavailable (wlr-foreign-toplevel is a Wayland protocol)"
+     "status": "🔁",
+     "note": ""
     },
     {
      "name": "active-only",
      "type": "bool",
      "default": "false",
      "desc": "If set to true, only the currently active application button is shown. Other applications remain tracked and reappear when activated.",
-     "status": "❌",
-     "note": "module unavailable (wlr-foreign-toplevel is a Wayland protocol)"
+     "status": "🔁",
+     "note": ""
     },
     {
      "name": "sort-by-app-id",
      "type": "bool",
      "default": "false",
      "desc": "If set to true, group tasks by their app_id. Cannot be used with 'active-first'.",
-     "status": "❌",
-     "note": "module unavailable (wlr-foreign-toplevel is a Wayland protocol)"
+     "status": "🔁",
+     "note": ""
     },
     {
      "name": "homogeneous",
      "type": "bool",
      "default": "false",
      "desc": "If set to true, distribute every task button evenly across the taskbar's allocated width. Buttons will automatically resize so that 'N' visible tasks each take '1/N' of the width.",
-     "status": "❌",
-     "note": "module unavailable (wlr-foreign-toplevel is a Wayland protocol)"
+     "status": "🔁",
+     "note": ""
     },
     {
      "name": "justify",
      "type": "string",
      "default": "",
      "desc": "The alignment of the text within the module's box, allowing options 'left', 'right', or 'center' to define the positioning.",
-     "status": "❌",
-     "note": "module unavailable (wlr-foreign-toplevel is a Wayland protocol)"
+     "status": "✅",
+     "note": ""
     },
     {
      "name": "expand",
      "type": "bool",
      "default": "false",
      "desc": "If set to true, task buttons stretch to fill the available space in the taskbar and long titles are ellipsized to fit. Only takes effect on a horizontal bar; on a vertical bar the buttons keep their content-based size. If set to false, buttons are sized to their content.",
-     "status": "❌",
-     "note": "module unavailable (wlr-foreign-toplevel is a Wayland protocol)"
+     "status": "✅",
+     "note": ""
     },
     {
      "name": "truncate",
      "type": "bool",
      "default": "false",
      "desc": "If set to true, the task button text will be ellipsized (truncated with …) when the available button width is smaller than the label text.",
-     "status": "❌",
-     "note": "module unavailable (wlr-foreign-toplevel is a Wayland protocol)"
+     "status": "🔁",
+     "note": ""
     },
     {
      "name": "on-click",
      "type": "string",
      "default": "",
      "desc": "The action which should be triggered when clicking on the application button with the left mouse button.",
-     "status": "❌",
-     "note": "module unavailable (wlr-foreign-toplevel is a Wayland protocol)"
+     "status": "✅",
+     "note": ""
     },
     {
      "name": "on-click-middle",
      "type": "string",
      "default": "",
      "desc": "The action which should be triggered when clicking on the application button with the middle mouse button.",
-     "status": "❌",
-     "note": "module unavailable (wlr-foreign-toplevel is a Wayland protocol)"
+     "status": "✅",
+     "note": ""
     },
     {
      "name": "on-click-right",
      "type": "string",
      "default": "",
      "desc": "The action which should be triggered when clicking on the application button with the right mouse button.",
-     "status": "❌",
-     "note": "module unavailable (wlr-foreign-toplevel is a Wayland protocol)"
+     "status": "✅",
+     "note": ""
     },
     {
      "name": "on-update",
      "type": "string",
      "default": "",
      "desc": "Command to execute when the module is updated.",
-     "status": "❌",
-     "note": "module unavailable (wlr-foreign-toplevel is a Wayland protocol)"
+     "status": "✅",
+     "note": ""
     },
     {
      "name": "ignore-list",
      "type": "array",
      "default": "",
      "desc": "List of app_id/titles to be invisible.",
-     "status": "❌",
-     "note": "module unavailable (wlr-foreign-toplevel is a Wayland protocol)"
+     "status": "🔁",
+     "note": ""
     },
     {
      "name": "squash-list",
      "type": "array",
      "default": "",
      "desc": "List of app_id/titles whose multiple instances are collapsed into a single button. When more than one instance of a listed app is open, only one button is shown; when one instance closes, the next hidden instance reappears. The special value '\\*' matches all applications.",
-     "status": "❌",
-     "note": "module unavailable (wlr-foreign-toplevel is a Wayland protocol)"
+     "status": "🔁",
+     "note": ""
     },
     {
      "name": "app_ids-mapping",
      "type": "object",
      "default": "",
      "desc": "Dictionary of app_id to be replaced with",
-     "status": "❌",
-     "note": "module unavailable (wlr-foreign-toplevel is a Wayland protocol)"
+     "status": "🔁",
+     "note": ""
     },
     {
      "name": "rewrite",
      "type": "object",
      "default": "",
      "desc": "Rules to rewrite the module format output. See *rewrite rules*.",
-     "status": "❌",
-     "note": "module unavailable (wlr-foreign-toplevel is a Wayland protocol)"
+     "status": "🔁",
+     "note": ""
     }
    ],
    "replacements": [
     {
      "name": "{icon}",
      "desc": "The icon of the application.",
-     "status": "❌",
+     "status": "🔁",
      "note": ""
     },
     {
      "name": "{name}",
      "desc": "The application name as in desktop file if appropriate desktop files are found, otherwise same as {app_id}",
-     "status": "❌",
+     "status": "🔁",
      "note": ""
     },
     {
      "name": "{title}",
      "desc": "The title of the application.",
-     "status": "❌",
+     "status": "🔁",
      "note": ""
     },
     {
      "name": "{app_id}",
      "desc": "The app_id (== application name) of the application.",
-     "status": "❌",
+     "status": "🔁",
      "note": ""
     },
     {
      "name": "{state}",
      "desc": "The state (minimized, maximized, active, fullscreen) of the application.",
-     "status": "❌",
+     "status": "🔁",
      "note": ""
     },
     {
      "name": "{short_state}",
      "desc": "The state (minimize == m, maximized == M, active == A, fullscreen == F) represented as one character of the application.",
-     "status": "❌",
+     "status": "🔁",
      "note": ""
     }
    ],
    "style": [
     {
      "selector": "#taskbar",
-     "status": "❌"
+     "status": "✅"
     },
     {
      "selector": "#taskbar.empty",
-     "status": "❌"
+     "status": "✅"
     },
     {
      "selector": "#taskbar button",
-     "status": "❌"
+     "status": "✅"
     },
     {
      "selector": "#taskbar button.maximized",
-     "status": "❌"
+     "status": "✅"
     },
     {
      "selector": "#taskbar button.minimized",
-     "status": "❌"
+     "status": "✅"
     },
     {
      "selector": "#taskbar button.active",
-     "status": "❌"
+     "status": "✅"
     },
     {
      "selector": "#taskbar button.fullscreen",
-     "status": "❌"
+     "status": "✅"
     }
    ],
    "config_name": "wlr/taskbar"
@@ -13121,7 +13121,32 @@
   {
    "item": "temperature: `sensor`, `aggregate`",
    "status": "➕",
-   "note": "IOHID sensor name/glob and max/avg"
+   "note": "sensor name or glob, or a list (`noren sensors` lists them); `max` (default), `avg` or `min`. Default: the hottest `PMU tdie*` (CPU), Intel's SMC CPU keys"
+  },
+  {
+   "item": "image: `sf:` / `app:` sources",
+   "status": "➕",
+   "note": "SF Symbols and app icons as image paths"
+  },
+  {
+   "item": "mpris: `{artwork}`, `backend`",
+   "status": "➕",
+   "note": "the cover art's file path (for an `image` module); `applescript` polls Music and Spotify"
+  },
+  {
+   "item": "niri/language: click to switch",
+   "status": "➕",
+   "note": "without `on-click`, a click selects the next enabled input source, a right click the previous"
+  },
+  {
+   "item": "`noren brightness`",
+   "status": "➕",
+   "note": "prints or sets display brightness (`+5%`, `-5%`, `40%`, `--device`)"
+  },
+  {
+   "item": "`noren sensors`",
+   "status": "➕",
+   "note": "lists temperature sensors, their `thermal-zone` index and the default pick (`--json`)"
   },
   {
    "item": "cpu: `{e_frequency}`, `{p_frequency}`",
@@ -13166,12 +13191,22 @@
   {
    "item": "module `aerospace/workspaces`, `aerospace/window`, `aerospace/mode`",
    "status": "➕",
-   "note": "AeroSpace via its CLI/socket"
+   "note": "AeroSpace through its CLI, rendered like `niri/*` (docs/window-managers.md)"
   },
   {
    "item": "module `yabai/workspaces`, `yabai/window`",
    "status": "➕",
-   "note": "yabai via its socket and signals"
+   "note": "yabai's queries, rendered like `niri/*`; `noren yabai-signals` for instant updates"
+  },
+  {
+   "item": "module `macos/spaces`, `macos/window`",
+   "status": "➕",
+   "note": "native Spaces (SkyLight) and the focused window's title, rendered like `niri/*`; clicks press Control-N"
+  },
+  {
+   "item": "module `workspaces`, `window`",
+   "status": "➕",
+   "note": "whichever window manager runs: makiwm, AeroSpace, yabai, else Spaces"
   },
   {
    "item": "CSS `backdrop-filter: blur(Npx)` / `-noren-backdrop-blur`, `-noren-material`",
@@ -13220,9 +13255,9 @@
   }
  ],
  "counts": {
-  "✅": 795,
-  "🔁": 341,
-  "➕": 39,
-  "❌": 642
+  "✅": 813,
+  "🔁": 356,
+  "➕": 46,
+  "❌": 609
  }
 }

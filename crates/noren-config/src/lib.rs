@@ -6,6 +6,7 @@
 pub mod expand;
 pub mod jsonc;
 pub mod load;
+pub mod menu;
 pub mod paths;
 pub mod schema;
 

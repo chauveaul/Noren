@@ -432,6 +432,41 @@ pub fn core_frequencies() -> Vec<(String, f64)> {
     }
 }
 
+/// When the system booted (`kern.boottime`), as seconds since the Unix epoch.
+pub fn boot_time() -> Option<i64> {
+    let mut tv = libc::timeval {
+        tv_sec: 0,
+        tv_usec: 0,
+    };
+    let mut size = std::mem::size_of::<libc::timeval>();
+    let name = c"kern.boottime";
+    // SAFETY: sysctlbyname with a correctly sized out-buffer.
+    let r = unsafe {
+        libc::sysctlbyname(
+            name.as_ptr(),
+            &mut tv as *mut _ as *mut c_void,
+            &mut size,
+            std::ptr::null_mut(),
+            0,
+        )
+    };
+    (r == 0 && tv.tv_sec > 0).then_some(tv.tv_sec)
+}
+
+/// The login name of the user running noren.
+pub fn login_name() -> String {
+    // SAFETY: getpwuid returns a pointer into static storage (or null); copied right away.
+    unsafe {
+        let pw = libc::getpwuid(libc::getuid());
+        if pw.is_null() || (*pw).pw_name.is_null() {
+            return std::env::var("USER").unwrap_or_default();
+        }
+        std::ffi::CStr::from_ptr((*pw).pw_name)
+            .to_string_lossy()
+            .into_owned()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -5,16 +5,25 @@
 //! platform-free crates can use it.
 
 pub mod app;
+pub mod apps;
 pub mod audio;
+pub mod audio_tap;
+pub mod bluetooth;
+pub mod brightness;
+pub mod camera;
 pub mod cf;
 pub mod display;
 pub mod events;
 pub mod input;
+pub mod input_source;
 pub mod location;
 pub mod menu;
 pub mod net;
+pub mod nowplaying;
 pub mod panel;
 pub mod power;
+pub mod sensors;
+pub mod spaces;
 pub mod system;
 pub mod theme;
 pub mod tray;

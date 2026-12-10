@@ -101,6 +101,62 @@ pub fn on_change(f: impl Fn() + Send + Sync + 'static) -> cf::Subscription {
     sub
 }
 
+#[link(name = "IOKit", kind = "framework")]
+extern "C" {
+    fn IOPMAssertionCreateWithName(
+        kind: CFTypeRef,
+        level: u32,
+        name: CFTypeRef,
+        id: *mut u32,
+    ) -> i32;
+    fn IOPMAssertionRelease(id: u32) -> i32;
+}
+
+/// What an [`Assertion`] keeps awake.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Keep {
+    /// The display (and so the system): waybar's idle inhibitor.
+    Display,
+    /// The system, letting the display sleep: logind's `sleep` inhibitor.
+    System,
+}
+
+/// A power assertion (`caffeinate`), released on drop.
+#[derive(Debug)]
+pub struct Assertion(u32);
+
+impl Assertion {
+    pub fn new(keep: Keep, reason: &str) -> Option<Assertion> {
+        let kind = cf::string(match keep {
+            Keep::Display => "PreventUserIdleDisplaySleep",
+            Keep::System => "PreventUserIdleSystemSleep",
+        });
+        let name = cf::string(reason);
+        let mut id = 0u32;
+        // SAFETY: valid CF strings and out-pointer; 255 is kIOPMAssertionLevelOn.
+        let r = unsafe { IOPMAssertionCreateWithName(kind.0, 255, name.0, &mut id) };
+        (r == 0).then_some(Assertion(id))
+    }
+}
+
+impl Drop for Assertion {
+    fn drop(&mut self) {
+        // SAFETY: an assertion we created.
+        unsafe { IOPMAssertionRelease(self.0) };
+    }
+}
+
+/// `NSProcessInfo.thermalState`: `nominal`, `fair`, `serious` or `critical`.
+pub fn thermal_state() -> &'static str {
+    use objc2_foundation::NSProcessInfoThermalState as T;
+    match objc2_foundation::NSProcessInfo::processInfo().thermalState() {
+        T::Fair => "fair",
+        T::Serious => "serious",
+        T::Critical => "critical",
+        _ => "nominal",
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

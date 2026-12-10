@@ -12,12 +12,17 @@ use noren_format::{markup, Args, FormatString};
 use regex::Regex;
 use serde_json::{json, Value};
 
-use crate::niri::{self, State, Window, Workspace};
+use crate::niri::{State, Window, Workspace};
 use crate::rewrite::{substitute, Rules};
 use crate::runtime::{BoxFuture, Command, Content, Ctx, Module, OutputInfo, Widget};
 
 pub fn create(config: &Value) -> Box<dyn Module> {
-    Box::new(Workspaces(Config::from(config)))
+    create_for(config, crate::wm::Backend::Niri)
+}
+
+/// The same module on another window manager's state (`aerospace/workspaces`, …).
+pub fn create_for(config: &Value, backend: crate::wm::Backend) -> Box<dyn Module> {
+    Box::new(Workspaces(Config::from(config), backend))
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -119,13 +124,13 @@ impl From<&Value> for Config {
     }
 }
 
-struct Workspaces(Config);
+struct Workspaces(Config, crate::wm::Backend);
 
 impl Module for Workspaces {
     fn run(self: Box<Self>, mut ctx: Ctx) -> BoxFuture {
         Box::pin(async move {
-            let cfg = self.0;
-            let sub = niri::subscribe();
+            let (cfg, backend) = (self.0, self.1);
+            let sub = crate::wm::subscribe(backend);
             let mut rx = sub.rx.clone();
             loop {
                 let content = render(&cfg, &rx.borrow_and_update(), &ctx.output);
@@ -133,10 +138,11 @@ impl Module for Workspaces {
                 tokio::select! {
                     r = rx.changed() => if r.is_err() { return },
                     cmd = ctx.commands.recv() => match cmd {
+                        Some(Command::Refresh) => crate::wm::refresh(backend),
                         Some(Command::Event { name, target, .. }) => {
                             let state = rx.borrow().clone();
                             if let Some(a) = action(&cfg, &state, &name, target.as_deref()) {
-                                tokio::spawn(niri::action(a));
+                                tokio::spawn(async move { crate::wm::perform(backend, &state, a).await });
                             }
                         }
                         Some(_) => {}
@@ -178,9 +184,7 @@ fn action(cfg: &Config, state: &State, event: &str, target: Option<&str>) -> Opt
 
 /// Whether a workspace's output is this bar's.
 fn on_output(ws: &Workspace, out: &OutputInfo) -> bool {
-    ws.output
-        .as_deref()
-        .is_some_and(|o| o == out.connector || o == out.name)
+    ws.output.as_deref().is_some_and(|o| out.matches(o))
 }
 
 /// The workspaces this bar shows, in order.
@@ -393,6 +397,7 @@ mod tests {
         OutputInfo {
             name: "Built-in Retina Display".into(),
             connector: "Built-in Retina Display".into(),
+            ..Default::default()
         }
     }
 
@@ -430,6 +435,7 @@ mod tests {
         let other = OutputInfo {
             name: "DELL".into(),
             connector: "DP-1".into(),
+            ..Default::default()
         };
         assert!(render(&cfg, &state(), &other).children.is_empty());
         let all = Config::from(&json!({"all-outputs": true}));

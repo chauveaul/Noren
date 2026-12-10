@@ -45,12 +45,21 @@ pub struct Item {
     pub checked: bool,
     pub id: Option<usize>,
     pub children: Vec<Item>,
+    /// A separator line (the other fields are ignored).
+    pub separator: bool,
 }
 
 impl Item {
     pub fn header(title: impl Into<String>) -> Self {
         Item {
             title: title.into(),
+            ..Default::default()
+        }
+    }
+
+    pub fn separator() -> Self {
+        Item {
+            separator: true,
             ..Default::default()
         }
     }
@@ -68,6 +77,10 @@ fn build(mtm: MainThreadMarker, target: &MenuTarget, items: &[Item]) -> Retained
     let menu = NSMenu::new(mtm);
     menu.setAutoenablesItems(false);
     for it in items {
+        if it.separator {
+            menu.addItem(&NSMenuItem::separatorItem(mtm));
+            continue;
+        }
         let pickable = it.id.is_some() && it.children.is_empty();
         // SAFETY: a plain menu item with our target's action.
         let row = unsafe {

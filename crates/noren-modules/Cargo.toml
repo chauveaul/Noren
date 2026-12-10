@@ -30,7 +30,7 @@ noren-macos = { workspace = true, optional = true }
 # picks a subset. Names follow docs/parity.md's grouping.
 [features]
 default = []
-all = ["clock", "system", "network", "audio", "media", "power", "wm-makiwm", "wm-aerospace", "wm-yabai", "tray", "bluetooth", "privacy", "scripting"]
+all = ["clock", "system", "network", "audio", "media", "power", "wm-makiwm", "wm-aerospace", "wm-yabai", "wm-macos", "tray", "bluetooth", "privacy", "scripting"]
 # clock, calendar tooltip
 clock = []
 # cpu, memory, disk, load, temperature, cpu-graph
@@ -40,18 +40,20 @@ network = ["dep:noren-macos"]
 # pulseaudio/wireplumber/sndio/jack equivalents over CoreAudio, plus the sliders
 audio = ["dep:noren-macos"]
 # mpris (Now Playing), mpd, cava
-media = []
+media = ["dep:noren-macos"]
 # battery, upower, backlight, power profiles, idle inhibitor
 power = ["dep:noren-macos"]
 # niri-* modules talking to makiwm over its niri-compatible IPC
-wm-makiwm = []
-wm-aerospace = []
-wm-yabai = []
+wm-makiwm = ["dep:noren-macos"]
+wm-aerospace = ["dep:noren-macos"]
+wm-yabai = ["dep:noren-macos"]
+# macos/spaces and macos/window (native Spaces), and the auto-detecting `workspaces` / `window`
+wm-macos = ["dep:noren-macos"]
 # tray (menu bar extras via Accessibility)
 tray = ["dep:noren-macos"]
-bluetooth = []
+bluetooth = ["dep:noren-macos"]
 # privacy (mic/camera/screen-recording in use)
-privacy = []
+privacy = ["dep:noren-macos"]
 # custom, custom-graph, image, user, cffi
 scripting = []
 

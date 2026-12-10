@@ -418,7 +418,7 @@ fn render(cfg: &Config, st: &LabelState, r: Option<&Reading>, now: Timestamp) ->
     content
 }
 
-fn snapshot() -> Snapshot {
+pub fn snapshot() -> Snapshot {
     Snapshot {
         sources: noren_macos::power::sources(),
         smart: noren_macos::power::smart_battery(),

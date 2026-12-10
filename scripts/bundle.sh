@@ -35,6 +35,8 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>NSLocationUsageDescription</key><string>${USAGE_LOCATION}</string>
   <key>NSLocationWhenInUseUsageDescription</key><string>${USAGE_LOCATION}</string>
   <key>NSLocationAlwaysAndWhenInUseUsageDescription</key><string>${USAGE_LOCATION}</string>
+  <key>NSAudioCaptureUsageDescription</key><string>noren's cava module draws a spectrum of the audio your Mac is playing. Nothing is recorded or saved.</string>
+  <key>NSBluetoothAlwaysUsageDescription</key><string>noren shows Bluetooth status and connected devices' batteries in the bar (the bluetooth and upower modules).</string>
 </dict></plist>
 PLIST
 

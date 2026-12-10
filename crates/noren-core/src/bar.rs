@@ -59,10 +59,19 @@ pub fn is_box_module(kind: &str) -> bool {
             | "aerospace/workspaces"
             | "yabai/workspaces"
             | "macos/spaces"
+            | "workspaces"
             | "wlr/taskbar"
             | "tray"
+            | "image"
             | "privacy"
+            | "keyboard-state"
     ) || is_icon_label(kind)
+}
+
+/// Modules whose `on-click…` values name the module's own actions (`activate`, `close`), not
+/// shell commands: the host leaves them to the module.
+pub fn clicks_are_actions(kind: &str) -> bool {
+    matches!(kind, "wlr/taskbar")
 }
 
 /// Modules drawn like waybar's `AIconLabel`: `box#<name>.module > [image, label]`, the image
@@ -76,6 +85,9 @@ pub fn is_icon_label(kind: &str) -> bool {
             | "aerospace/window"
             | "yabai/window"
             | "macos/window"
+            | "window"
+            | "upower"
+            | "user"
     )
 }
 

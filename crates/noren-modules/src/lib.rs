@@ -8,31 +8,84 @@
 #[cfg(feature = "audio")]
 pub mod audio;
 #[cfg(feature = "power")]
+pub mod backlight;
+#[cfg(feature = "power")]
 pub mod battery;
+#[cfg(any(feature = "bluetooth", feature = "power"))]
+pub mod bluetooth;
+#[cfg(feature = "media")]
+pub mod cava;
+#[cfg(feature = "scripting")]
+pub mod cffi;
 #[cfg(feature = "clock")]
 pub mod clock;
 pub mod exec;
+#[cfg(feature = "system")]
+pub mod failed_units;
+#[cfg(feature = "power")]
+pub mod idle;
+#[cfg(feature = "system")]
+pub mod keyboard_state;
 pub mod label;
+pub mod language;
+#[cfg(feature = "media")]
+pub mod mpd;
+#[cfg(feature = "media")]
+pub mod mpris;
 #[cfg(feature = "network")]
 pub mod network;
 pub mod niri;
+pub mod percent;
+#[cfg(feature = "power")]
+pub mod power_profiles;
+#[cfg(feature = "privacy")]
+pub mod privacy;
 pub mod rewrite;
 pub mod runtime;
 pub mod schedule;
 #[cfg(feature = "system")]
 pub mod system;
+#[cfg(feature = "tray")]
+pub mod taskbar;
+#[cfg(feature = "system")]
+pub mod temperature;
 pub mod time;
 #[cfg(feature = "tray")]
 pub mod tray;
+#[cfg(feature = "power")]
+pub mod upower;
+#[cfg(feature = "system")]
+pub mod user;
 
 #[cfg(feature = "scripting")]
 pub mod custom;
+#[cfg(feature = "scripting")]
+pub mod image;
 #[cfg(feature = "wm-makiwm")]
+pub mod niri_language;
+#[cfg(any(
+    feature = "wm-makiwm",
+    feature = "wm-aerospace",
+    feature = "wm-yabai",
+    feature = "wm-macos"
+))]
 pub mod niri_window;
-#[cfg(feature = "wm-makiwm")]
+#[cfg(any(
+    feature = "wm-makiwm",
+    feature = "wm-aerospace",
+    feature = "wm-yabai",
+    feature = "wm-macos"
+))]
 pub mod niri_workspaces;
 #[cfg(test)]
 mod template;
+#[cfg(any(
+    feature = "wm-makiwm",
+    feature = "wm-aerospace",
+    feature = "wm-yabai",
+    feature = "wm-macos"
+))]
+pub mod wm;
 
 use noren_core::ModuleInfo;
 use runtime::Registration;
@@ -51,18 +104,19 @@ macro_rules! modules {
 
 modules! {
     "clock" => Clock: ["clock"],
-    "system" => System: ["cpu", "memory", "disk", "load", "temperature", "cpu-graph"],
+    "system" => System: ["cpu", "memory", "disk", "load", "temperature", "cpu-graph", "keyboard-state", "user", "systemd-failed-units"],
     "network" => Network: ["network", "wwan"],
     "audio" => Audio: ["pulseaudio", "pulseaudio/slider", "wireplumber"],
     "media" => Media: ["mpris", "mpd", "cava"],
-    "power" => Power: ["battery", "backlight", "backlight/slider", "power-profiles-daemon", "idle_inhibitor", "inhibitor"],
+    "power" => Power: ["battery", "upower", "backlight", "backlight/slider", "power-profiles-daemon", "idle_inhibitor", "inhibitor"],
     "wm-makiwm" => WmMakiwm: ["niri/workspaces", "niri/window", "niri/language"],
     "wm-aerospace" => WmAerospace: ["aerospace/workspaces", "aerospace/window", "aerospace/mode"],
     "wm-yabai" => WmYabai: ["yabai/workspaces", "yabai/window"],
-    "tray" => Tray: ["tray"],
+    "wm-macos" => WmMacos: ["macos/spaces", "macos/window", "workspaces", "window"],
+    "tray" => Tray: ["tray", "wlr/taskbar"],
     "bluetooth" => Bluetooth: ["bluetooth"],
     "privacy" => Privacy: ["privacy"],
-    "scripting" => Scripting: ["custom", "custom-graph", "image", "user", "cffi", "group", "menu"],
+    "scripting" => Scripting: ["custom", "custom-graph", "image", "cffi", "group", "menu"],
 }
 
 /// Looks up a compiled-in module type by its waybar name. Custom modules (`custom/<name>`) and
@@ -140,6 +194,116 @@ const IMPLEMENTED: &[Registration] = &[
         instancing: runtime::Instancing::Shared,
         factory: battery::create,
     },
+    #[cfg(feature = "power")]
+    Registration {
+        kind: "backlight",
+        instancing: runtime::Instancing::Shared,
+        factory: backlight::create,
+    },
+    #[cfg(feature = "power")]
+    Registration {
+        kind: "backlight/slider",
+        instancing: runtime::Instancing::Shared,
+        factory: backlight::create_slider,
+    },
+    #[cfg(feature = "power")]
+    Registration {
+        kind: "upower",
+        instancing: runtime::Instancing::Shared,
+        factory: upower::create,
+    },
+    #[cfg(feature = "bluetooth")]
+    Registration {
+        kind: "bluetooth",
+        instancing: runtime::Instancing::Shared,
+        factory: bluetooth::create,
+    },
+    #[cfg(feature = "scripting")]
+    Registration {
+        kind: "cffi",
+        instancing: runtime::Instancing::Shared,
+        factory: cffi::create,
+    },
+    #[cfg(feature = "scripting")]
+    Registration {
+        kind: "image",
+        // Scripts may read `$WAYBAR_OUTPUT_NAME`, as with custom.
+        instancing: runtime::Instancing::PerOutput,
+        factory: image::create,
+    },
+    #[cfg(feature = "tray")]
+    Registration {
+        kind: "wlr/taskbar",
+        // Each bar shows its own output's windows.
+        instancing: runtime::Instancing::PerOutput,
+        factory: taskbar::create,
+    },
+    #[cfg(feature = "media")]
+    Registration {
+        kind: "cava",
+        instancing: runtime::Instancing::Shared,
+        factory: cava::create,
+    },
+    #[cfg(feature = "media")]
+    Registration {
+        kind: "mpd",
+        instancing: runtime::Instancing::Shared,
+        factory: mpd::create,
+    },
+    #[cfg(feature = "media")]
+    Registration {
+        kind: "mpris",
+        instancing: runtime::Instancing::Shared,
+        factory: mpris::create,
+    },
+    #[cfg(feature = "system")]
+    Registration {
+        kind: "keyboard-state",
+        instancing: runtime::Instancing::Shared,
+        factory: keyboard_state::create,
+    },
+    #[cfg(feature = "system")]
+    Registration {
+        kind: "user",
+        instancing: runtime::Instancing::Shared,
+        factory: user::create,
+    },
+    #[cfg(feature = "system")]
+    Registration {
+        kind: "systemd-failed-units",
+        instancing: runtime::Instancing::Shared,
+        factory: failed_units::create,
+    },
+    #[cfg(feature = "power")]
+    Registration {
+        kind: "idle_inhibitor",
+        instancing: runtime::Instancing::Shared,
+        factory: idle::create_idle,
+    },
+    #[cfg(feature = "power")]
+    Registration {
+        kind: "inhibitor",
+        instancing: runtime::Instancing::Shared,
+        factory: idle::create_inhibitor,
+    },
+    #[cfg(feature = "power")]
+    Registration {
+        kind: "power-profiles-daemon",
+        instancing: runtime::Instancing::Shared,
+        factory: power_profiles::create,
+    },
+    #[cfg(feature = "privacy")]
+    Registration {
+        kind: "privacy",
+        instancing: runtime::Instancing::Shared,
+        factory: privacy::create,
+    },
+    #[cfg(feature = "system")]
+    Registration {
+        kind: "temperature",
+        instancing: runtime::Instancing::Shared,
+        factory: temperature::create,
+    },
     #[cfg(feature = "scripting")]
     Registration {
         kind: "custom",
@@ -159,6 +323,66 @@ const IMPLEMENTED: &[Registration] = &[
         kind: "niri/window",
         instancing: runtime::Instancing::PerOutput,
         factory: niri_window::create,
+    },
+    #[cfg(feature = "wm-aerospace")]
+    Registration {
+        kind: "aerospace/workspaces",
+        instancing: runtime::Instancing::PerOutput,
+        factory: wm::aerospace_workspaces,
+    },
+    #[cfg(feature = "wm-aerospace")]
+    Registration {
+        kind: "aerospace/window",
+        instancing: runtime::Instancing::PerOutput,
+        factory: wm::aerospace_window,
+    },
+    #[cfg(feature = "wm-aerospace")]
+    Registration {
+        kind: "aerospace/mode",
+        instancing: runtime::Instancing::Shared,
+        factory: wm::aerospace_mode_module,
+    },
+    #[cfg(feature = "wm-yabai")]
+    Registration {
+        kind: "yabai/workspaces",
+        instancing: runtime::Instancing::PerOutput,
+        factory: wm::yabai_workspaces,
+    },
+    #[cfg(feature = "wm-yabai")]
+    Registration {
+        kind: "yabai/window",
+        instancing: runtime::Instancing::PerOutput,
+        factory: wm::yabai_window,
+    },
+    #[cfg(feature = "wm-macos")]
+    Registration {
+        kind: "macos/spaces",
+        instancing: runtime::Instancing::PerOutput,
+        factory: wm::macos_spaces,
+    },
+    #[cfg(feature = "wm-macos")]
+    Registration {
+        kind: "macos/window",
+        instancing: runtime::Instancing::PerOutput,
+        factory: wm::macos_window,
+    },
+    #[cfg(feature = "wm-macos")]
+    Registration {
+        kind: "workspaces",
+        instancing: runtime::Instancing::PerOutput,
+        factory: wm::any_workspaces,
+    },
+    #[cfg(feature = "wm-macos")]
+    Registration {
+        kind: "window",
+        instancing: runtime::Instancing::PerOutput,
+        factory: wm::any_window,
+    },
+    #[cfg(feature = "wm-makiwm")]
+    Registration {
+        kind: "niri/language",
+        instancing: runtime::Instancing::Shared,
+        factory: niri_language::create,
     },
 ];
 

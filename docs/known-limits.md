@@ -8,7 +8,7 @@ this page is the short list of things you'd trip over while daily-driving the ba
 
 | Limit | What you see | Lifted by |
 |---|---|---|
-| Module types outside M3 have no implementation yet: mpris, backlight, bluetooth, temperature, idle_inhibitor, the graphs, `aerospace/*`, `yabai/*`, … They're registered, so configs naming them validate. | The module shows its type name (`mpris`) as a placeholder label. | M4. |
+| Module types not built yet (M4 in progress; `niri/language`, `temperature`, `backlight`, `bluetooth`, `upower`, the small system modules, `mpris`, `wlr/taskbar`, `image`, the WM backends, `mpd`, `cava` and `cffi` are done): the graphs, … They're registered, so configs naming them validate. | The module shows its type name (`mpris`) as a placeholder label. | M4. |
 | Group drawers ignore `always-visible-class`. | Children with that class stay inside the drawer. | Not scheduled. |
 | No `.drawer-leader` node. | With `hide-leader-when-expanded`, the leader is hidden directly instead of sliding out of a revealer. Selectors on `.drawer-leader` match nothing. | Not scheduled. |
 | Module menus (`menu`, `menu-file`, `menu-actions`). | Ignored. | M4 (NORE-250). |
@@ -72,6 +72,69 @@ this page is the short list of things you'd trip over while daily-driving the ba
   its chevron are spotted by position (under the chevron, or piled on each other), and stay
   out of the bar unless `show-passive-items` or the chooser brings them in. Icons update within 2 s of an app launching and on every layout change;
   menu-bar animations in between aren't followed.
+- **niri/language (M4):** shows macOS's current input source, not makiwm's layout index:
+  makiwm 0.4.11 reports its layouts once and sends no `KeyboardLayoutSwitched`, so its index
+  goes stale. `{short}`/`{variant}` map Apple layout ids to xkb names (`Canadian` → `ca`/`eng`,
+  `Dvorak` → `us`/`dvorak`); input methods and unmapped layouts use their language (`ja`).
+  `{shortDescription}` is the source's first language.
+- **temperature (M4):** sensors are picked by name (`sensor`, globs, `aggregate`) since macOS
+  has no thermal zones; `thermal-zone: N` is the Nth name `noren sensors` lists. The default is
+  the hottest CPU die (`PMU tdie*`), which runs warmer than the "CPU" figure of tools that
+  average. The Intel SMC path is only exercised on Apple Silicon's SMC (which has `T…` keys
+  too); no Intel Mac has run it.
+- **backlight (M4):** DisplayServices drives the built-in panel (and Apple displays it
+  supports); `device` is `builtin`/`eDP-1` or a display id, since macOS has no
+  `intel_backlight`-style names. Other external monitors need DDC/CI, which isn't built
+  (NORE-323, needs a monitor to test). Keyboard backlights aren't covered. Brightness is polled
+  every `interval` (no change notification exists), so a change from the keyboard shows within
+  2 s.
+- **bluetooth (M4):** IOBluetooth is behind the Bluetooth permission, and macOS kills a
+  process that touches it without declaring it, so only `Noren.app` reads it; a bare `noren`
+  shows `no-controller`. States are `no-controller`/`off`/`on`/`connected`: no `disabled`
+  (rfkill) and no discoverable/discovering/pairable classes. Polled every 5 s, so a new
+  connection shows within that. AirPods' levels use IOBluetooth's undocumented battery
+  properties; Magic peripherals come from the IORegistry (no permission).
+- **upower (M4):** the Mac's battery (macOS's power sources) plus Bluetooth peripherals that
+  report a level. The icon is an SF Symbol battery; the tooltip is text (`{model}` and
+  `tooltip-format`, which defaults to `{percentage}` since GTK's icon rows aren't drawn).
+  `{native-path}` works here; waybar's own formatter can't parse the hyphen.
+- **keyboard-state, idle_inhibitor, inhibitor, power-profiles-daemon, user, privacy,
+  systemd-failed-units (M4):** Macs only have Caps Lock. The inhibitors are power assertions
+  (`pmset -g assertions` shows them as noren's). power-profiles-daemon reads Low Power Mode
+  only (`power-saver`/`balanced`) and can't switch it without an administrator. privacy can't
+  see screen capture or location use; `screenshare` means a camera is on. systemd-failed-units
+  counts the user's launchd jobs that exited with an error; the system domain needs root.
+  niri/language switches layouts on click when it has no `on-click`.
+- **mpris (M4):** reads macOS's Now Playing (what Control Center shows) through a small
+  MediaRemote adapter loaded into `/usr/bin/perl`, since macOS 15.4 stopped answering other
+  processes (ADR-008). Apple could close that; `"backend": "applescript"` then covers Music and
+  Spotify only (Automation permission). The adapter is compiled at build time, which needs the
+  Xcode command-line tools. A browser's position freezes while paused. `{artwork}` is a file
+  path, for an `image` module.
+- **wlr/taskbar (M4):** with makiwm running it lists makiwm's windows on the bar's display;
+  otherwise one button per Dock app. "Minimize" hides the whole app (macOS has no per-window
+  minimize a bar can drive), and fullscreen/maximize only work on makiwm windows. App launches
+  and hiding show within a second.
+- **image (M4):** `box#image > image` rather than waybar's bare `image#image`, so a selector
+  written as `image#image` won't match; `#image` does.
+- **Module menus (M4):** `menu` / `menu-file` / `menu-actions` open a native macOS menu at the
+  pointer (submenus, separators, mnemonics; keyboard navigation for free). CSS `menu` and
+  `menuitem` rules don't apply: native menus follow the system's look (NORE-252 would draw a
+  styled one). Example: `docs/examples/power_menu.md`.
+- **AeroSpace, yabai, Spaces (M4):** see `docs/window-managers.md`. AeroSpace and yabai are
+  polled each second (yabai at once with `noren yabai-signals`); neither was running on the
+  development Mac, so both are tested against recorded JSON only. Spaces can't be switched by
+  API: clicks press Control-N, which needs those shortcuts on. Their buttons keep niri's ids and
+  classes (`#niri-workspace-N`, `.niri-workspace`) so styles carry over.
+- **mpd (M4):** tested against a scripted server only (no MPD here). A left click toggles
+  play/pause and a right click stops, as in waybar.
+- **cava (M4):** captures system audio with a CoreAudio process tap, so it needs macOS 14.2+,
+  `Noren.app`, and the System Audio Recording permission (asked on first use); a bare `noren`
+  hides it. Only the raw (text) frontend; the analysis follows libcava's ideas (log bands,
+  integral smoothing, autosens, monstercat/waves) without being a line-for-line port, so bar
+  heights differ a little from cava's. Building it needs the Xcode command-line tools.
+- **cffi (M4):** noren's own plugin ABI (docs/plugins.md); waybar's GTK-based CFFI binaries
+  can't load. Plugins are trusted native code: a crash in one ends the bar.
 - **`noren audio menu`:** a native menu at the pointer. It briefly makes the process an
   accessory app, so run it from a keybind or `on-click`, not over SSH.
 

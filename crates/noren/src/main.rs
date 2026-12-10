@@ -50,8 +50,18 @@ fn main() -> Result<()> {
             Ok(())
         }
         Some(Command::LoginItem { action }) => login::run(action),
+        Some(Command::YabaiSignals { remove }) => commands::yabai_signals(remove),
         #[cfg(feature = "audio")]
         Some(Command::Audio { action }) => audio_cli::run(action),
+        #[cfg(feature = "power")]
+        Some(Command::Brightness { value, device }) => {
+            commands::brightness(value.as_deref(), device.as_deref())
+        }
+        #[cfg(feature = "system")]
+        Some(Command::Sensors { json }) => {
+            commands::sensors(json);
+            Ok(())
+        }
         None if cli.list_modules => {
             for m in noren_modules::COMPILED {
                 println!("{:<24} {}", m.name, m.group.feature());

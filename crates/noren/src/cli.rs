@@ -73,6 +73,30 @@ pub enum Command {
         #[command(subcommand)]
         action: crate::audio_cli::AudioAction,
     },
+    /// List the temperature sensors (names for the `temperature` module's `sensor`, and the
+    /// order `thermal-zone` counts in).
+    #[cfg(feature = "system")]
+    Sensors {
+        /// Print JSON instead of a table.
+        #[arg(long)]
+        json: bool,
+    },
+    /// Show or set display brightness: `noren brightness`, `noren brightness +5%`, `40%`.
+    #[cfg(feature = "power")]
+    Brightness {
+        /// `+5%`, `-5%`, `40%`, `40` or `0.4`; omitted, print the brightness.
+        #[arg(allow_hyphen_values = true)]
+        value: Option<String>,
+        /// The display: `builtin` or a display id (default: the built-in panel).
+        #[arg(long)]
+        device: Option<String>,
+    },
+    /// Add (or with --remove, drop) yabai signals that update `yabai/*` modules right away.
+    /// They last until yabai restarts; put the printed lines in yabairc to keep them.
+    YabaiSignals {
+        #[arg(long)]
+        remove: bool,
+    },
     /// Start noren at login (a LaunchAgent).
     LoginItem {
         #[command(subcommand)]

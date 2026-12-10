@@ -5,5 +5,6 @@ pub mod format;
 pub mod markup;
 
 pub use format::{
-    format_pow, locale_from_posix, Args, FormatError, FormatString, Locale, Pow, Value,
+    display_width, format_pow, locale_from_posix, Args, FormatError, FormatString, Locale, Pow,
+    Value,
 };

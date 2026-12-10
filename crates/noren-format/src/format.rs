@@ -47,6 +47,9 @@ pub enum Value<'a> {
     /// waybar's `pow_format`: a quantity shown with an SI or binary prefix (`1.2MiB`,
     /// `340kb`), with its own spec (`{:>}`, `{:=}`, `{:M}`, `{:Gu}`, `{:#3}`, `{:i}`).
     Pow(Pow),
+    /// A `std::chrono::seconds` as fmt prints it: `{}` is `123s`; chrono specs take the
+    /// duration's fields (`%H`, `%M`, `%S`, `%T`, `%R`, `%Q` the count, `%q` the unit).
+    Duration(i64),
 }
 
 /// The value behind [`Value::Pow`].
@@ -570,8 +573,10 @@ fn is_ident_start(c: char) -> bool {
     c.is_ascii_alphabetic() || c == '_'
 }
 
+/// fmt's name characters, plus `-` for waybar's documented `{native-path}` (upower), which
+/// fmt itself can't parse.
 fn is_ident(c: char) -> bool {
-    c.is_ascii_alphanumeric() || c == '_'
+    c.is_ascii_alphanumeric() || c == '_' || c == '-'
 }
 
 impl<'s> Parser<'s> {
@@ -926,6 +931,11 @@ fn format_value(
     if spec.size_only {
         return fail("size spec on an argument that is not a size");
     }
+    if let (Some(cf), Value::Duration(secs)) = (&spec.chrono, v) {
+        let body = format_duration(*secs, cf);
+        pad(out, &body, spec, width, Align::Left);
+        return Ok(());
+    }
     if let Some(cf) = &spec.chrono {
         let Value::Time { at, zone } = v else {
             return fail("chrono spec on an argument that is not a time");
@@ -950,6 +960,7 @@ fn format_value(
         Value::Int(n) => format_int(out, *n, spec, width, precision),
         Value::Float(f) => format_float(out, *f, spec, width, precision),
         Value::Pow(_) => unreachable!("handled above"),
+        Value::Duration(secs) => format_str(out, &format!("{secs}s"), spec, width, precision),
         Value::Time { at, zone } => {
             if spec.sign.is_some() || spec.alt || spec.zero || spec.ty.is_some() {
                 return fail("invalid format spec for a time");
@@ -960,6 +971,43 @@ fn format_value(
             Ok(())
         }
     }
+}
+
+/// fmt's chrono formatting of a duration in seconds.
+fn format_duration(secs: i64, spec: &str) -> String {
+    let neg = secs < 0;
+    let s = secs.unsigned_abs();
+    let (h, m, sec) = (s / 3600 % 24, s / 60 % 60, s % 60);
+    let mut out = String::new();
+    if neg {
+        out.push('-');
+    }
+    let mut it = spec.chars();
+    while let Some(c) = it.next() {
+        if c != '%' {
+            out.push(c);
+            continue;
+        }
+        match it.next() {
+            Some('H') => out.push_str(&format!("{h:02}")),
+            Some('I') => out.push_str(&format!("{:02}", if h % 12 == 0 { 12 } else { h % 12 })),
+            Some('M') => out.push_str(&format!("{m:02}")),
+            Some('S') => out.push_str(&format!("{sec:02}")),
+            Some('T') => out.push_str(&format!("{h:02}:{m:02}:{sec:02}")),
+            Some('R') => out.push_str(&format!("{h:02}:{m:02}")),
+            Some('Q') => out.push_str(&s.to_string()),
+            Some('q') => out.push('s'),
+            Some('n') => out.push('\n'),
+            Some('t') => out.push('\t'),
+            Some('%') => out.push('%'),
+            Some(o) => {
+                out.push('%');
+                out.push(o);
+            }
+            None => out.push('%'),
+        }
+    }
+    out
 }
 
 fn format_time(
@@ -1197,6 +1245,22 @@ fn format_float(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn durations_like_fmt_chrono() {
+        let args = Args::new().arg("t", Value::Duration(3725));
+        assert_eq!(FormatString::new("{t}").render(&args), "3725s");
+        assert_eq!(FormatString::new("{t:%M:%S}").render(&args), "02:05");
+        assert_eq!(FormatString::new("{t:%H:%M:%S}").render(&args), "01:02:05");
+        assert_eq!(FormatString::new("{t:%T}").render(&args), "01:02:05");
+    }
+
+    #[test]
+    fn hyphenated_names_render() {
+        let f = FormatString::new("{native-path} {x:->4}");
+        let args = Args::new().arg("native-path", "BAT0").arg("x", 7i64);
+        assert_eq!(f.render(&args), "BAT0 ---7");
+    }
 
     // waybar's test/utils/format.cpp, case for case.
     #[test]

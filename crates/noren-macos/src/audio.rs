@@ -326,9 +326,65 @@ pub fn on_change(f: impl Fn() + Send + Sync + 'static) -> cf::Subscription {
     notifier.subscribe(f)
 }
 
+/// A process using audio (macOS 14.2+'s process objects; empty before that).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AudioProcess {
+    pub pid: i32,
+    pub bundle: String,
+    /// Recording.
+    pub input: bool,
+    /// Playing.
+    pub output: bool,
+}
+
+/// The processes recording or playing audio right now (for `privacy`).
+pub fn audio_processes() -> Vec<AudioProcess> {
+    get_u32s(SYSTEM, addr(fourcc(b"prs#"), GLOBAL, 0))
+        .into_iter()
+        .filter_map(|p| {
+            let input = get::<u32>(p, addr(fourcc(b"piri"), GLOBAL, 0)).unwrap_or(0) != 0;
+            let output = get::<u32>(p, addr(fourcc(b"piro"), GLOBAL, 0)).unwrap_or(0) != 0;
+            if !input && !output {
+                return None;
+            }
+            Some(AudioProcess {
+                pid: get::<i32>(p, addr(fourcc(b"ppid"), GLOBAL, 0)).unwrap_or(-1),
+                bundle: get_string(p, addr(fourcc(b"pbid"), GLOBAL, 0)).unwrap_or_default(),
+                input,
+                output,
+            })
+        })
+        .collect()
+}
+
+/// Whether any input device is running somewhere (some app has the mic open).
+pub fn input_running() -> bool {
+    get_u32s(SYSTEM, addr(DEVICES, GLOBAL, 0))
+        .into_iter()
+        .filter(|&d| !get_u32s(d, addr(fourcc(b"stm#"), INPUT, 0)).is_empty())
+        .any(|d| get::<u32>(d, addr(fourcc(b"gone"), GLOBAL, 0)).unwrap_or(0) != 0)
+}
+
+/// Whether this macOS has audio process objects (14.2+).
+pub fn audio_processes_supported() -> bool {
+    has(SYSTEM, addr(fourcc(b"prs#"), GLOBAL, 0))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn lists_audio_processes() {
+        // macOS 14.2+ has process objects; each reported one is recording or playing.
+        if audio_processes_supported() {
+            for p in audio_processes() {
+                println!("{p:?}");
+                assert!(p.input || p.output);
+            }
+        }
+        let _ = input_running();
+    }
 
     #[test]
     fn reads_devices() {

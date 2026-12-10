@@ -36,9 +36,15 @@ void  noren_plugin_doaction(void* instance, const char* action);
   `{key, json_value}` entries, like `wbcffi_config_entry`.
 - Plugins run on worker tasks, never the main thread (ADR-003). A panic or abort in a plugin
   takes noren down, so this is documented as trusted code, like waybar's.
-- Loading needs the dylib to be signed or ad-hoc signed, because of hardened runtime and library
-  validation. The `.app` ships with `com.apple.security.cs.disable-library-validation` only if
-  users opt into plugins. Decide in M4 once a real plugin exists.
+- Library validation (decided in M4, NORE-411): `Noren.app` is signed without the hardened
+  runtime (ad-hoc, or the local "Noren Local Signing" certificate), so macOS doesn't enforce
+  library validation and any plugin dylib loads; plugins don't need to be signed. A future
+  notarized build (M6) must use the hardened runtime, and will carry
+  `com.apple.security.cs.disable-library-validation` so plugins keep loading. That's the price
+  of trusted native plugins, as in waybar; `custom` modules stay the sandbox-friendly option.
+- Implemented in M4 with `dlopen` (no `libloading` dependency): `noren-modules/src/cffi.rs`,
+  `crates/noren-plugin` (header, Rust trait + `export!` macro catching panics, C and Rust
+  examples), tested end to end in `noren-modules/tests/cffi_plugins.rs`.
 
 ## Alternatives considered
 

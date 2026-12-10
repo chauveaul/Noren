@@ -69,3 +69,56 @@ pub fn set_cursor(_mtm: MainThreadMarker, name: Option<&str>) {
         }
     }
 }
+
+#[link(name = "CoreGraphics", kind = "framework")]
+extern "C" {
+    fn CGEventSourceFlagsState(state: i32) -> u64;
+}
+
+/// `kCGEventSourceStateHIDSystemState`.
+const HID_SYSTEM_STATE: i32 = 1;
+/// `kCGEventFlagMaskAlphaShift`: Caps Lock.
+const ALPHA_SHIFT: u64 = 0x0001_0000;
+
+/// Whether Caps Lock is on. Any thread. (Macs have no Num Lock or Scroll Lock state.)
+pub fn caps_lock() -> bool {
+    // SAFETY: a plain CoreGraphics query.
+    unsafe { CGEventSourceFlagsState(HID_SYSTEM_STATE) & ALPHA_SHIFT != 0 }
+}
+
+#[link(name = "IOKit", kind = "framework")]
+extern "C" {
+    fn IOServiceMatching(name: *const std::ffi::c_char) -> crate::cf::CFTypeRef;
+    fn IOServiceGetMatchingService(main_port: u32, matching: crate::cf::CFTypeRef) -> u32;
+    fn IORegistryEntryCreateCFProperty(
+        entry: u32,
+        key: crate::cf::CFTypeRef,
+        alloc: crate::cf::CFTypeRef,
+        options: u32,
+    ) -> crate::cf::CFTypeRef;
+    fn IOObjectRelease(o: u32) -> i32;
+}
+
+/// Seconds since the last keyboard or pointer input (`IOHIDSystem`'s `HIDIdleTime`). Any
+/// thread, no permission.
+pub fn idle_seconds() -> Option<f64> {
+    // SAFETY: plain IOKit lookups; the service and the property are released.
+    unsafe {
+        let service = IOServiceGetMatchingService(0, IOServiceMatching(c"IOHIDSystem".as_ptr()));
+        if service == 0 {
+            return None;
+        }
+        let key = crate::cf::string("HIDIdleTime");
+        let v = crate::cf::Owned(IORegistryEntryCreateCFProperty(
+            service,
+            key.0,
+            std::ptr::null(),
+            0,
+        ));
+        IOObjectRelease(service);
+        if v.0.is_null() {
+            return None;
+        }
+        crate::cf::to_json(v.0).as_f64().map(|ns| ns / 1e9)
+    }
+}

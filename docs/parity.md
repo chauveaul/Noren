@@ -6,7 +6,7 @@ Legend: ✅ same behavior · 🔁 macOS substitute · ➕ noren extension · ❌
 
 This matrix is the definition of done for 1.0: every ✅ and 🔁 row works, every ❌ row is documented.
 
-**1817 rows:** 795 ✅ · 341 🔁 · 39 ➕ · 642 ❌ (70 module pages, 1139 module options, 39 bar options).
+**1824 rows:** 813 ✅ · 356 🔁 · 46 ➕ · 609 ❌ (70 module pages, 1139 module options, 39 bar options).
 
 ## Bar options (waybar(5))
 
@@ -136,12 +136,12 @@ Config name is what goes in `modules-left` etc.; the man page is `waybar-<page>(
 
 | Config name | Man page | Status | macOS backend / reason | Alternative | Options | CSS selectors |
 |---|---|---|---|---|---|---|
-| `backlight` | [backlight](#backlight) | 🔁 | DisplayServices (built-in) + DDC/CI over IOAVService (external); see docs/spikes/sensors.md |  | 26 | 1 |
+| `backlight` | [backlight](#backlight) | 🔁 | DisplayServices: the built-in panel and Apple displays it drives; DDC/CI for other external monitors isn't built yet (NORE-323) |  | 26 | 1 |
 | `backlight/slider` | [backlight-slider](#backlight-slider) | 🔁 | same backend as `backlight`, drawn as a native slider |  | 6 | 0 |
 | `battery` | [battery](#battery) | 🔁 | IOPowerSources + AppleSmartBattery (IOKit); `{cycles}`/`{health}` available on macOS too |  | 34 | 5 |
-| `bluetooth` | [bluetooth](#bluetooth) | 🔁 | IOBluetooth (connected devices, battery via `BatteryPercent`); needs the Bluetooth permission |  | 33 | 9 |
-| `cava` | [cava](#cava) | 🔁 | CoreAudio process tap (macOS 14.2+) + built-in FFT; or the `cava` binary in raw mode |  | 41 | 0 |
-| `cffi/<name>` | [cffi](#cffi) | 🔁 | noren's own plugin ABI (ADR-006); waybar CFFI binaries are GTK-based and can't load |  | 2 | 0 |
+| `bluetooth` | [bluetooth](#bluetooth) | 🔁 | IOBluetooth, only inside Noren.app (the Bluetooth permission; a bare binary shows `no-controller`); peripheral batteries from IOBluetooth and the IORegistry; polled every `interval` (5 s); no `disabled` (rfkill) state and no discoverable/discovering/pairable classes |  | 33 | 9 |
+| `cava` | [cava](#cava) | 🔁 | raw frontend only: a CoreAudio process tap (macOS 14.2+, inside Noren.app, System Audio Recording permission) + a built-in FFT with cava's smoothing; `method`/`source`/`sample_*`/`cava_config`/`raw_target` and the GLSL frontend don't apply; `input_delay` defaults to 0 |  | 41 | 0 |
+| `cffi/<name>` | [cffi](#cffi) | 🔁 | noren's own C ABI (ADR-006, docs/plugins.md): plugins return custom-style JSON instead of GTK widgets; `module_path` and config entries as in waybar; waybar CFFI binaries can't load |  | 2 | 0 |
 | `clock` | [clock](#clock) | ✅ | jiff + the system tzdb (`/usr/share/zoneinfo`); day/month names from the locale; refreshes on wake and time zone or clock changes |  | 38 | 1 |
 | `cpu` | [cpu](#cpu) | 🔁 | host_processor_info (usage) + IOReport (frequency); see docs/spikes/sensors.md |  | 21 | 1 |
 | `cpu_graph` | [cpu-graph](#cpu-graph) | ✅ | same sampler as `cpu`; drawn with CAShapeLayer |  | 13 | 4 |
@@ -158,8 +158,8 @@ Config name is what goes in `modules-left` etc.; the man page is `waybar-<page>(
 | `hyprland/window` | [hyprland-window](#hyprland-window) | ❌ | Hyprland IPC | use `niri/*` (makiwm), or noren's `aerospace/*` / `yabai/*` modules | 9 | 1 |
 | `hyprland/windowcount` | [hyprland-windowcount](#hyprland-windowcount) | ❌ | Hyprland IPC | use `niri/*` (makiwm), or noren's `aerospace/*` / `yabai/*` modules | 5 | 1 |
 | `hyprland/workspaces` | [hyprland-workspaces](#hyprland-workspaces) | ❌ | Hyprland IPC | use `niri/*` (makiwm), or noren's `aerospace/*` / `yabai/*` modules | 26 | 9 |
-| `idle_inhibitor` | [idle-inhibitor](#idle-inhibitor) | 🔁 | IOPMAssertionCreateWithName(PreventUserIdleDisplaySleep) |  | 27 | 3 |
-| `image` | [image](#image) | ✅ | NSImage/CGImageSource; same `path`/`exec` contract |  | 6 | 2 |
+| `idle_inhibitor` | [idle-inhibitor](#idle-inhibitor) | 🔁 | a shared PreventUserIdleDisplaySleep power assertion; `timeout`/`wait-for-activity` (HID idle time)/`dynamic-timeouts`; scrolling keeps the status (waybar turns it off); no `signal` (SIGRTMIN) |  | 27 | 3 |
+| `image` | [image](#image) | ✅ | same `path`/`exec` contract, `multiple` + `entries`; any noren image source (`sf:`, `app:`) works as a path; drawn as `box#image > image` |  | 6 | 2 |
 | `inhibitor` | [inhibitor](#inhibitor) | 🔁 | IOPM assertions stand in for logind inhibitors (idle, sleep); `shutdown`/`handle-*` have no equivalent |  | 20 | 3 |
 | `jack` | [jack](#jack) | ❌ | JACK is rarely used on macOS and its xrun/latency data has no CoreAudio equivalent | `pulseaudio` (CoreAudio) module | 21 | 4 |
 | `keyboard-state` | [keyboard-state](#keyboard-state) | 🔁 | Caps Lock via CGEventSourceFlagsState; Mac keyboards have no Num/Scroll Lock |  | 9 | 9 |
@@ -171,14 +171,14 @@ Config name is what goes in `modules-left` etc.; the man page is `waybar-<page>(
 | `mango/workspaces` | [mango-workspaces](#mango-workspaces) | ❌ | MangoWC is a Wayland compositor | use `niri/*` (makiwm), or noren's `aerospace/*` / `yabai/*` modules | 11 | 1 |
 | `memory` | [memory](#memory) | 🔁 | host_statistics64 + vm.swapusage |  | 23 | 1 |
 | (shared docs) | [menu](#menu) | 🔁 | `menu-file` GtkBuilder XML is parsed (menu/item/submenu subset) into an NSMenu |  | 0 | 0 |
-| `mpd` | [mpd](#mpd) | ✅ | MPD's TCP protocol; mpd runs on macOS |  | 40 | 5 |
-| `mpris` | [mpris](#mpris) | 🔁 | MediaRemote through the perl adapter; AppleScript fallback; see docs/spikes/sensors.md |  | 31 | 3 |
+| `mpd` | [mpd](#mpd) | ✅ | MPD's protocol over TCP or a Unix socket with `idle` push; `{elapsedTime}`/`{totalTime}` are durations (`{elapsedTime:%M:%S}`) |  | 40 | 5 |
+| `mpris` | [mpris](#mpris) | 🔁 | macOS Now Playing (any app, browsers too) through noren's MediaRemote adapter in /usr/bin/perl; `"backend": "applescript"` polls Music/Spotify instead; `{player}` is the app name lower-cased |  | 31 | 3 |
 | `network` | [network](#network) | 🔁 | SystemConfiguration + CoreWLAN + getifaddrs; `{essid}` needs Location (sensors.md) |  | 34 | 6 |
-| `niri/language` | [niri-language](#niri-language) | ✅ | makiwm speaks niri's IPC (`$MAKIWM_SOCKET` / `$NIRI_SOCKET`) |  | 7 | 1 |
+| `niri/language` | [niri-language](#niri-language) | 🔁 | the layout is macOS's current input source (makiwm mirrors it; its layout report is the fallback); `{short}`/`{variant}` map Apple layout ids to xkb names, unknown ones to their language |  | 7 | 1 |
 | `niri/window` | [niri-window](#niri-window) | ✅ | makiwm speaks niri's IPC |  | 7 | 1 |
 | `niri/workspaces` | [niri-workspaces](#niri-workspaces) | ✅ | makiwm speaks niri's IPC |  | 20 | 1 |
-| `power-profiles-daemon` | [power-profiles-daemon](#power-profiles-daemon) | 🔁 | Low Power Mode (NSProcessInfo.isLowPowerModeEnabled); switching needs admin (`pmset`) |  | 4 | 1 |
-| `privacy` | [privacy](#privacy) | 🔁 | CoreAudio process list + CoreMediaIO; screen sharing from WindowServer indicators |  | 13 | 6 |
+| `power-profiles-daemon` | [power-profiles-daemon](#power-profiles-daemon) | 🔁 | Low Power Mode → `power-saver`, else `balanced`; switching needs admin (`pmset`), so clicks only run `on-click`; `{platform_driver}`/`{driver}` = thermal state (➕ `{thermal_state}`) |  | 4 | 1 |
+| `privacy` | [privacy](#privacy) | 🔁 | audio-in/audio-out from CoreAudio's process list (macOS 14.2+), screenshare = a camera in use (CoreMediaIO); screen capture and location have no public in-use signal; text tooltip; SF Symbol icons |  | 13 | 6 |
 | `pulseaudio` | [pulseaudio](#pulseaudio) | 🔁 | CoreAudio (default devices, volume, mute, ports); module name kept for config compatibility |  | 32 | 5 |
 | `pulseaudio/slider` | [pulseaudio-slider](#pulseaudio-slider) | 🔁 | CoreAudio default output volume |  | 10 | 0 |
 | `river/layout` | [river-layout](#river-layout) | ❌ | river is a Wayland compositor | use `niri/*` (makiwm), or noren's `aerospace/*` / `yabai/*` modules | 14 | 1 |
@@ -193,18 +193,18 @@ Config name is what goes in `modules-left` etc.; the man page is `waybar-<page>(
 | `sway/scratchpad` | [sway-scratchpad](#sway-scratchpad) | ❌ | sway IPC | minimized windows via `aerospace/*` | 9 | 2 |
 | `sway/window` | [sway-window](#sway-window) | ❌ | sway IPC | use `niri/*` (makiwm), or noren's `aerospace/*` / `yabai/*` modules | 25 | 1 |
 | `sway/workspaces` | [sway-workspaces](#sway-workspaces) | ❌ | sway IPC | use `niri/*` (makiwm), or noren's `aerospace/*` / `yabai/*` modules | 23 | 10 |
-| `systemd-failed-units` | [systemd-failed-units](#systemd-failed-units) | 🔁 | launchd: agents/daemons whose last exit status is non-zero (`launchctl list`) |  | 12 | 3 |
+| `systemd-failed-units` | [systemd-failed-units](#systemd-failed-units) | 🔁 | launchd: stopped jobs whose last exit status is positive (`launchctl list`); the system domain needs root, so `{system_state}` is `unknown` |  | 12 | 3 |
 | `temperature` | [temperature](#temperature) | 🔁 | IOHIDEventSystemClient sensors (Apple Silicon), SMC (Intel); see sensors.md |  | 32 | 3 |
 | `tray` | [tray](#tray) | 🔁 | other apps' menu bar extras via Accessibility + ScreenCaptureKit; see docs/spikes/tray.md |  | 11 | 4 |
 | `umbriel/layout` | [umbriel-layout](#umbriel-layout) | ❌ | umbriel is a Wayland compositor | use `niri/*` (makiwm), or noren's `aerospace/*` / `yabai/*` modules | 3 | 5 |
 | `umbriel/window` | [umbriel-window](#umbriel-window) | ❌ | umbriel is a Wayland compositor | use `niri/*` (makiwm), or noren's `aerospace/*` / `yabai/*` modules | 8 | 1 |
 | `umbriel/workspaces` | [umbriel-workspaces](#umbriel-workspaces) | ❌ | umbriel is a Wayland compositor | use `niri/*` (makiwm), or noren's `aerospace/*` / `yabai/*` modules | 19 | 1 |
-| `upower` | [upower](#upower) | 🔁 | IOPowerSources + Bluetooth peripheral batteries |  | 15 | 6 |
-| `user` | [user](#user) | 🔁 | getpwuid + kern.boottime; avatar from the account picture |  | 10 | 1 |
+| `upower` | [upower](#upower) | 🔁 | IOPowerSources (the Mac's battery) + Bluetooth peripheral batteries; SF Symbol battery icon; the tooltip is text (`{model}` then `tooltip-format`, default `{percentage}`) |  | 15 | 6 |
+| `user` | [user](#user) | 🔁 | getpwuid + kern.boottime; `avatar` (default ~/.face) as in waybar; `open-on-click` opens Finder |  | 10 | 1 |
 | `wayfire/window` | [wayfire-window](#wayfire-window) | ❌ | Wayfire IPC | use `niri/*` (makiwm), or noren's `aerospace/*` / `yabai/*` modules | 5 | 1 |
 | `wayfire/workspaces` | [wayfire-workspaces](#wayfire-workspaces) | ❌ | Wayfire IPC | use `niri/*` (makiwm), or noren's `aerospace/*` / `yabai/*` modules | 9 | 1 |
 | `wireplumber` | [wireplumber](#wireplumber) | 🔁 | CoreAudio (same backend as `pulseaudio`) |  | 31 | 5 |
-| `wlr/taskbar` | [wlr-taskbar](#wlr-taskbar) | ❌ | wlr-foreign-toplevel is a Wayland protocol | `aerospace/window` lists windows; a generic taskbar may follow | 23 | 7 |
+| `wlr/taskbar` | [wlr-taskbar](#wlr-taskbar) | 🔁 | makiwm's windows (when connected) or the Dock's regular apps; actions activate/minimize (hide app)/minimize-raise/close/fullscreen/maximize (the last two makiwm only); no squash-list, icon-theme, homogeneous, bar-css-states or drag reordering |  | 23 | 7 |
 | `wwan` | [wwan](#wwan) | ❌ | Macs have no cellular modem; ModemManager doesn't exist | `network` (iPhone tethering shows as a network interface) | 22 | 1 |
 | `cpu_frequency` | — | 🔁 | IOReport (sensors.md); documented in waybar-cpu(5) |  | — | — |
 | `cpu_usage` | — | 🔁 | host_processor_info; documented in waybar-cpu(5) |  | — | — |
@@ -215,12 +215,12 @@ Not modules any more: `wlr/workspaces` (removed upstream, use `ext/workspaces`).
 
 ### backlight
 
-**🔁** DisplayServices (built-in) + DDC/CI over IOAVService (external); see docs/spikes/sensors.md
+**🔁** DisplayServices: the built-in panel and Apple displays it drives; DDC/CI for other external monitors isn't built yet (NORE-323)
 
 | Option | Type | Default | Status | Notes |
 |---|---|---|---|---|
 | `interval` | integer | 2 | ✅ |  |
-| `device` | string |  | 🔁 | display name (`Built-in Retina Display`) or `external:N` |
+| `device` | string |  | 🔁 | `builtin` (or `eDP-1`) or a CoreGraphics display id; default: the built-in panel |
 | `format` | string | {percent}% | ✅ |  |
 | `max-length` | integer |  | ✅ |  |
 | `min-length` | integer |  | ✅ |  |
@@ -238,7 +238,7 @@ Not modules any more: `wlr/workspaces` (removed upstream, use `ext/workspaces`).
 | `reverse-scrolling` | bool | false | ✅ |  |
 | `reverse-mouse-scrolling` | bool | false | ✅ |  |
 | `scroll-step` | float | 1.0 | ✅ |  |
-| `min-brightness` | double | 0.0 | 🔁 |  |
+| `min-brightness` | double | 0.0 | ✅ |  |
 | `tooltip` | bool | true | ✅ |  |
 | `tooltip-format` | string |  | ✅ |  |
 | `menu` | string |  | ✅ |  |
@@ -246,7 +246,7 @@ Not modules any more: `wlr/workspaces` (removed upstream, use `ext/workspaces`).
 | `menu-actions` | array |  | ✅ |  |
 | `expand` | bool | false | ✅ |  |
 
-Format replacements: `{percent}` 🔁, `{percent_exp}` 🔁, `{icon}` 🔁, `{icon_exp}` 🔁
+Format replacements: `{percent}` ✅, `{percent_exp}` ✅, `{icon}` ✅, `{icon_exp}` ✅
 
 CSS: `#backlight` (✅)
 
@@ -312,15 +312,15 @@ CSS: `#battery`, `#battery.<status>`, `#battery.<state>`, `#battery.<status>.<st
 
 ### bluetooth
 
-**🔁** IOBluetooth (connected devices, battery via `BatteryPercent`); needs the Bluetooth permission
+**🔁** IOBluetooth, only inside Noren.app (the Bluetooth permission; a bare binary shows `no-controller`); peripheral batteries from IOBluetooth and the IORegistry; polled every `interval` (5 s); no `disabled` (rfkill) state and no discoverable/discovering/pairable classes
 
 | Option | Type | Default | Status | Notes |
 |---|---|---|---|---|
-| `controller` | string |  | 🔁 | Linux identifier; macOS meaning per the module backend |
+| `controller` | string |  | 🔁 | macOS has one controller |
 | `controller-alias` | string |  | 🔁 | the Mac's Bluetooth name |
 | `format-device-preference` | array |  | ✅ |  |
 | `format` | string | * {status}* | ✅ |  |
-| `format-disabled` | string |  | ✅ |  |
+| `format-disabled` | string |  | ❌ | no rfkill on macOS |
 | `format-off` | string |  | ✅ |  |
 | `format-on` | string |  | ✅ |  |
 | `format-connected` | string |  | ✅ |  |
@@ -339,7 +339,7 @@ CSS: `#battery`, `#battery.<status>`, `#battery.<state>`, `#battery.<status>.<st
 | `smooth-scrolling-threshold` | double |  | 🔁 | default 10 pt for trackpads (waybar: 0) |
 | `tooltip` | bool | *true* | ✅ |  |
 | `tooltip-format` | string |  | ✅ |  |
-| `tooltip-format-disabled` | string |  | ✅ |  |
+| `tooltip-format-disabled` | string |  | ❌ | no rfkill on macOS |
 | `tooltip-format-off` | string |  | ✅ |  |
 | `tooltip-format-on` | string |  | ✅ |  |
 | `tooltip-format-connected` | string |  | ✅ |  |
@@ -356,7 +356,7 @@ CSS: `#bluetooth`, `#bluetooth.disabled`, `#bluetooth.off`, `#bluetooth.on`, `#b
 
 ### cava
 
-**🔁** CoreAudio process tap (macOS 14.2+) + built-in FFT; or the `cava` binary in raw mode
+**🔁** raw frontend only: a CoreAudio process tap (macOS 14.2+, inside Noren.app, System Audio Recording permission) + a built-in FFT with cava's smoothing; `method`/`source`/`sample_*`/`cava_config`/`raw_target` and the GLSL frontend don't apply; `input_delay` defaults to 0
 
 | Option | Type | Default | Status | Notes |
 |---|---|---|---|---|
@@ -404,7 +404,7 @@ CSS: `#bluetooth`, `#bluetooth.disabled`, `#bluetooth.off`, `#bluetooth.on`, `#b
 
 ### cffi
 
-**🔁** noren's own plugin ABI (ADR-006); waybar CFFI binaries are GTK-based and can't load
+**🔁** noren's own C ABI (ADR-006, docs/plugins.md): plugins return custom-style JSON instead of GTK widgets; `module_path` and config entries as in waybar; waybar CFFI binaries can't load
 
 | Option | Type | Default | Status | Notes |
 |---|---|---|---|---|
@@ -863,7 +863,7 @@ CSS: `#workspaces`, `#workspaces button`, `#workspaces button.active`, `#workspa
 
 ### idle-inhibitor
 
-**🔁** IOPMAssertionCreateWithName(PreventUserIdleDisplaySleep)
+**🔁** a shared PreventUserIdleDisplaySleep power assertion; `timeout`/`wait-for-activity` (HID idle time)/`dynamic-timeouts`; scrolling keeps the status (waybar turns it off); no `signal` (SIGRTMIN)
 
 | Option | Type | Default | Status | Notes |
 |---|---|---|---|---|
@@ -901,7 +901,7 @@ CSS: `#idle_inhibitor`, `#idle_inhibitor.activated`, `#idle_inhibitor.deactivate
 
 ### image
 
-**✅** NSImage/CGImageSource; same `path`/`exec` contract
+**✅** same `path`/`exec` contract, `multiple` + `entries`; any noren image source (`sf:`, `app:`) works as a path; drawn as `box#image > image`
 
 | Option | Type | Default | Status | Notes |
 |---|---|---|---|---|
@@ -1155,7 +1155,7 @@ CSS: `#memory` (✅)
 
 ### mpd
 
-**✅** MPD's TCP protocol; mpd runs on macOS
+**✅** MPD's protocol over TCP or a Unix socket with `idle` push; `{elapsedTime}`/`{totalTime}` are durations (`{elapsedTime:%M:%S}`)
 
 | Option | Type | Default | Status | Notes |
 |---|---|---|---|---|
@@ -1206,7 +1206,7 @@ CSS: `#mpd`, `#mpd.disconnected`, `#mpd.stopped`, `#mpd.playing`, `#mpd.paused` 
 
 ### mpris
 
-**🔁** MediaRemote through the perl adapter; AppleScript fallback; see docs/spikes/sensors.md
+**🔁** macOS Now Playing (any app, browsers too) through noren's MediaRemote adapter in /usr/bin/perl; `"backend": "applescript"` polls Music/Spotify instead; `{player}` is the app name lower-cased
 
 | Option | Type | Default | Status | Notes |
 |---|---|---|---|---|
@@ -1295,7 +1295,7 @@ CSS: `#network`, `#network.disconnected`, `#network.disabled`, `#network.linked`
 
 ### niri-language
 
-**✅** makiwm speaks niri's IPC (`$MAKIWM_SOCKET` / `$NIRI_SOCKET`)
+**🔁** the layout is macOS's current input source (makiwm mirrors it; its layout report is the fallback); `{short}`/`{variant}` map Apple layout ids to xkb names, unknown ones to their language
 
 | Option | Type | Default | Status | Notes |
 |---|---|---|---|---|
@@ -1307,7 +1307,7 @@ CSS: `#network`, `#network.disconnected`, `#network.disabled`, `#network.linked`
 | `menu-actions` | array |  | ✅ |  |
 | `expand` | bool | false | ✅ |  |
 
-Format replacements: `{short}` ✅, `{shortDescription}` ✅, `{long}` ✅, `{variant}` ✅
+Format replacements: `{short}` 🔁, `{shortDescription}` 🔁, `{long}` 🔁, `{variant}` 🔁
 
 CSS: `#language` (✅)
 
@@ -1362,7 +1362,7 @@ CSS: `#workspaces button` (✅)
 
 ### power-profiles-daemon
 
-**🔁** Low Power Mode (NSProcessInfo.isLowPowerModeEnabled); switching needs admin (`pmset`)
+**🔁** Low Power Mode → `power-saver`, else `balanced`; switching needs admin (`pmset`), so clicks only run `on-click`; `{platform_driver}`/`{driver}` = thermal state (➕ `{thermal_state}`)
 
 | Option | Type | Default | Status | Notes |
 |---|---|---|---|---|
@@ -1377,7 +1377,7 @@ CSS: `#power-profiles-daemon` (✅)
 
 ### privacy
 
-**🔁** CoreAudio process list + CoreMediaIO; screen sharing from WindowServer indicators
+**🔁** audio-in/audio-out from CoreAudio's process list (macOS 14.2+), screenshare = a camera in use (CoreMediaIO); screen capture and location have no public in-use signal; text tooltip; SF Symbol icons
 
 | Option | Type | Default | Status | Notes |
 |---|---|---|---|---|
@@ -1725,7 +1725,7 @@ CSS: `#workspaces button`, `#workspaces button.visible`, `#workspaces button.foc
 
 ### systemd-failed-units
 
-**🔁** launchd: agents/daemons whose last exit status is non-zero (`launchctl list`)
+**🔁** launchd: stopped jobs whose last exit status is positive (`launchctl list`); the system domain needs root, so `{system_state}` is `unknown`
 
 | Option | Type | Default | Status | Notes |
 |---|---|---|---|---|
@@ -1752,16 +1752,16 @@ CSS: `#systemd-failed-units`, `#systemd-failed-units.ok`, `#systemd-failed-units
 
 | Option | Type | Default | Status | Notes |
 |---|---|---|---|---|
-| `thermal-zone` | integer |  | 🔁 | replaced by `sensor` |
+| `thermal-zone` | integer |  | 🔁 | the Nth sensor in `noren sensors`' sorted list |
 | `hwmon-path` | string |  | 🔁 | replaced by `sensor` (name or glob of IOHID sensors), see ➕ rows |
 | `hwmon-path-abs` | string |  | 🔁 | replaced by `sensor` |
-| `hwmon-name` | string |  | 🔁 |  |
+| `hwmon-name` | string |  | 🔁 | replaced by `sensor` |
 | `input-filename` | string |  | 🔁 | replaced by `sensor` |
-| `hwmon-by-name` | string |  | 🔁 |  |
-| `warning-threshold` | integer |  | 🔁 |  |
-| `critical-threshold` | integer |  | 🔁 |  |
+| `hwmon-by-name` | string |  | 🔁 | replaced by `sensor` |
+| `warning-threshold` | integer |  | ✅ |  |
+| `critical-threshold` | integer |  | ✅ | also the `{icon}` scale, as in waybar |
 | `interval` | integer or float | 10 | ✅ |  |
-| `disable-on-sleep` | bool | false | 🔁 |  |
+| `disable-on-sleep` | bool | false | 🔁 | not needed: sensors are read only on the interval |
 | `format-warning` | string |  | ✅ |  |
 | `format-critical` | string |  | ✅ |  |
 | `format` | string | {temperatureC}°C | ✅ |  |
@@ -1785,7 +1785,7 @@ CSS: `#systemd-failed-units`, `#systemd-failed-units.ok`, `#systemd-failed-units
 | `menu-actions` | array |  | ✅ |  |
 | `expand` | bool | false | ✅ |  |
 
-Format replacements: `{temperatureC}` 🔁, `{temperatureF}` 🔁, `{temperatureK}` 🔁, `{icon}` 🔁
+Format replacements: `{temperatureC}` ✅, `{temperatureF}` ✅, `{temperatureK}` ✅, `{icon}` ✅
 
 CSS: `#temperature`, `#temperature.warning`, `#temperature.critical` (✅)
 
@@ -1874,19 +1874,19 @@ CSS: `#workspaces button` (❌)
 
 ### upower
 
-**🔁** IOPowerSources + Bluetooth peripheral batteries
+**🔁** IOPowerSources (the Mac's battery) + Bluetooth peripheral batteries; SF Symbol battery icon; the tooltip is text (`{model}` then `tooltip-format`, default `{percentage}`)
 
 | Option | Type | Default | Status | Notes |
 |---|---|---|---|---|
-| `native-path` | string |  | 🔁 |  |
-| `model` | string |  | 🔁 |  |
+| `native-path` | string |  | 🔁 | the power source name (`InternalBattery-0`) or a peripheral's Bluetooth address |
+| `model` | string |  | 🔁 | a Bluetooth peripheral's name |
 | `icon-size` | integer | 20 | 🔁 |  |
 | `format` | string | {percentage} | ✅ |  |
 | `format-alt` | string | {percentage} {time} | ✅ |  |
 | `hide-if-empty` | bool | true | 🔁 |  |
 | `tooltip` | bool | true | ✅ |  |
-| `tooltip-spacing` | integer | 4 | ✅ |  |
-| `tooltip-padding` | integer | 4 | ✅ |  |
+| `tooltip-spacing` | integer | 4 | ❌ | the tooltip is text |
+| `tooltip-padding` | integer | 4 | ❌ | the tooltip is text |
 | `tooltip-format` | string |  | ✅ |  |
 | `on-click` | string |  | ✅ |  |
 | `show-icon` | bool | true | ✅ |  |
@@ -1900,7 +1900,7 @@ CSS: `#upower`, `#upower.charging`, `#upower.discharging`, `#upower.full`, `#upo
 
 ### user
 
-**🔁** getpwuid + kern.boottime; avatar from the account picture
+**🔁** getpwuid + kern.boottime; `avatar` (default ~/.face) as in waybar; `open-on-click` opens Finder
 
 | Option | Type | Default | Status | Notes |
 |---|---|---|---|---|
@@ -1997,37 +1997,37 @@ CSS: `#wireplumber`, `#wireplumber.muted`, `#wireplumber.sink-muted`, `#wireplum
 
 ### wlr-taskbar
 
-**❌** wlr-foreign-toplevel is a Wayland protocol. **Alternative:** `aerospace/window` lists windows; a generic taskbar may follow
+**🔁** makiwm's windows (when connected) or the Dock's regular apps; actions activate/minimize (hide app)/minimize-raise/close/fullscreen/maximize (the last two makiwm only); no squash-list, icon-theme, homogeneous, bar-css-states or drag reordering
 
 | Option | Type | Default | Status | Notes |
 |---|---|---|---|---|
-| `all-outputs` | bool | false | ❌ | module unavailable (wlr-foreign-toplevel is a Wayland protocol) |
-| `bar-css-states` | bool | false | ❌ | module unavailable (wlr-foreign-toplevel is a Wayland protocol) |
-| `format` | string | {icon} | ❌ | module unavailable (wlr-foreign-toplevel is a Wayland protocol) |
-| `icon-theme` | array\|string |  | ❌ | module unavailable (wlr-foreign-toplevel is a Wayland protocol) |
-| `icon-size` | integer | 16 | ❌ | module unavailable (wlr-foreign-toplevel is a Wayland protocol) |
-| `markup` | bool | false | ❌ | module unavailable (wlr-foreign-toplevel is a Wayland protocol) |
-| `tooltip` | bool | true | ❌ | module unavailable (wlr-foreign-toplevel is a Wayland protocol) |
-| `tooltip-format` | string | {title} | ❌ | module unavailable (wlr-foreign-toplevel is a Wayland protocol) |
-| `active-first` | bool | false | ❌ | module unavailable (wlr-foreign-toplevel is a Wayland protocol) |
-| `active-only` | bool | false | ❌ | module unavailable (wlr-foreign-toplevel is a Wayland protocol) |
-| `sort-by-app-id` | bool | false | ❌ | module unavailable (wlr-foreign-toplevel is a Wayland protocol) |
-| `homogeneous` | bool | false | ❌ | module unavailable (wlr-foreign-toplevel is a Wayland protocol) |
-| `justify` | string |  | ❌ | module unavailable (wlr-foreign-toplevel is a Wayland protocol) |
-| `expand` | bool | false | ❌ | module unavailable (wlr-foreign-toplevel is a Wayland protocol) |
-| `truncate` | bool | false | ❌ | module unavailable (wlr-foreign-toplevel is a Wayland protocol) |
-| `on-click` | string |  | ❌ | module unavailable (wlr-foreign-toplevel is a Wayland protocol) |
-| `on-click-middle` | string |  | ❌ | module unavailable (wlr-foreign-toplevel is a Wayland protocol) |
-| `on-click-right` | string |  | ❌ | module unavailable (wlr-foreign-toplevel is a Wayland protocol) |
-| `on-update` | string |  | ❌ | module unavailable (wlr-foreign-toplevel is a Wayland protocol) |
-| `ignore-list` | array |  | ❌ | module unavailable (wlr-foreign-toplevel is a Wayland protocol) |
-| `squash-list` | array |  | ❌ | module unavailable (wlr-foreign-toplevel is a Wayland protocol) |
-| `app_ids-mapping` | object |  | ❌ | module unavailable (wlr-foreign-toplevel is a Wayland protocol) |
-| `rewrite` | object |  | ❌ | module unavailable (wlr-foreign-toplevel is a Wayland protocol) |
+| `all-outputs` | bool | false | 🔁 |  |
+| `bar-css-states` | bool | false | 🔁 |  |
+| `format` | string | {icon} | ✅ |  |
+| `icon-theme` | array\|string |  | 🔁 |  |
+| `icon-size` | integer | 16 | 🔁 |  |
+| `markup` | bool | false | 🔁 |  |
+| `tooltip` | bool | true | ✅ |  |
+| `tooltip-format` | string | {title} | ✅ |  |
+| `active-first` | bool | false | 🔁 |  |
+| `active-only` | bool | false | 🔁 |  |
+| `sort-by-app-id` | bool | false | 🔁 |  |
+| `homogeneous` | bool | false | 🔁 |  |
+| `justify` | string |  | ✅ |  |
+| `expand` | bool | false | ✅ |  |
+| `truncate` | bool | false | 🔁 |  |
+| `on-click` | string |  | ✅ |  |
+| `on-click-middle` | string |  | ✅ |  |
+| `on-click-right` | string |  | ✅ |  |
+| `on-update` | string |  | ✅ |  |
+| `ignore-list` | array |  | 🔁 |  |
+| `squash-list` | array |  | 🔁 |  |
+| `app_ids-mapping` | object |  | 🔁 |  |
+| `rewrite` | object |  | 🔁 |  |
 
-Format replacements: `{icon}` ❌, `{name}` ❌, `{title}` ❌, `{app_id}` ❌, `{state}` ❌, `{short_state}` ❌
+Format replacements: `{icon}` 🔁, `{name}` 🔁, `{title}` 🔁, `{app_id}` 🔁, `{state}` 🔁, `{short_state}` 🔁
 
-CSS: `#taskbar`, `#taskbar.empty`, `#taskbar button`, `#taskbar button.maximized`, `#taskbar button.minimized`, `#taskbar button.active`, `#taskbar button.fullscreen` (❌)
+CSS: `#taskbar`, `#taskbar.empty`, `#taskbar button`, `#taskbar button.maximized`, `#taskbar button.minimized`, `#taskbar button.active`, `#taskbar button.fullscreen` (✅)
 
 ### wwan
 
@@ -2076,7 +2076,12 @@ CSS: `#wwan` (❌)
 | bar: `notch-fallback-width` | virtual notch width on notch-less screens (default 0) |
 | bar: `fullscreen` | show \| hide the bar over fullscreen apps |
 | network: `essid-fallback`, `essid-map` | SSID without Location authorization (sensors.md) |
-| temperature: `sensor`, `aggregate` | IOHID sensor name/glob and max/avg |
+| temperature: `sensor`, `aggregate` | sensor name or glob, or a list (`noren sensors` lists them); `max` (default), `avg` or `min`. Default: the hottest `PMU tdie*` (CPU), Intel's SMC CPU keys |
+| image: `sf:` / `app:` sources | SF Symbols and app icons as image paths |
+| mpris: `{artwork}`, `backend` | the cover art's file path (for an `image` module); `applescript` polls Music and Spotify |
+| niri/language: click to switch | without `on-click`, a click selects the next enabled input source, a right click the previous |
+| `noren brightness` | prints or sets display brightness (`+5%`, `-5%`, `40%`, `--device`) |
+| `noren sensors` | lists temperature sensors, their `thermal-zone` index and the default pick (`--json`) |
 | cpu: `{e_frequency}`, `{p_frequency}` | per-cluster frequency on Apple Silicon |
 | tray: `show-system-items`, `icons`, `icon-interval` | opt system extras back in; turn off screen capture (names instead); seconds between recaptures (default 10) |
 | tray: `ignore`, `order` | hide extras (bundle id, key, title or description); put some first |
@@ -2085,8 +2090,10 @@ CSS: `#wwan` (❌)
 | `noren audio …` | volume [+5%\|-5%\|40%], mute [toggle\|on\|off], source volume/mute, list, set-default <device> [--input], menu [--input]: CoreAudio directly, bar or not |
 | workspaces: `workspace-taskbar.show-label` | keep the workspace label next to the app icons |
 | clock/controlcenter actions | open Notification Center / Control Center (AXPress on system extras) |
-| module `aerospace/workspaces`, `aerospace/window`, `aerospace/mode` | AeroSpace via its CLI/socket |
-| module `yabai/workspaces`, `yabai/window` | yabai via its socket and signals |
+| module `aerospace/workspaces`, `aerospace/window`, `aerospace/mode` | AeroSpace through its CLI, rendered like `niri/*` (docs/window-managers.md) |
+| module `yabai/workspaces`, `yabai/window` | yabai's queries, rendered like `niri/*`; `noren yabai-signals` for instant updates |
+| module `macos/spaces`, `macos/window` | native Spaces (SkyLight) and the focused window's title, rendered like `niri/*`; clicks press Control-N |
+| module `workspaces`, `window` | whichever window manager runs: makiwm, AeroSpace, yabai, else Spaces |
 | CSS `backdrop-filter: blur(Npx)` / `-noren-backdrop-blur`, `-noren-material` | NSVisualEffectView behind a box (render.md) |
 | CSS `-noren-corner-curve: continuous` | squircle corners (`CALayer.cornerCurve`) |
 | CSS `-noren-cursor` | pointer shape over a node (plain `cursor` stays ignored, as in GTK) |
