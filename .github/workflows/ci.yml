@@ -22,7 +22,7 @@ jobs:
     name: rustfmt & clippy
     runs-on: macos-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       # rust-toolchain.toml pins the version (same as makiwm's lint job).
       - name: Install Rust toolchain
         run: rustup show active-toolchain || rustup toolchain install
@@ -47,7 +47,7 @@ jobs:
         os: [macos-14, macos-15, macos-26]
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Install Rust toolchain
         run: rustup show active-toolchain || rustup toolchain install
       - uses: Swatinem/rust-cache@v2
@@ -71,7 +71,7 @@ jobs:
     name: performance budgets
     runs-on: macos-26
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Install Rust toolchain
         run: rustup show active-toolchain || rustup toolchain install
       - uses: Swatinem/rust-cache@v2
@@ -87,7 +87,7 @@ jobs:
     runs-on: macos-26
     continue-on-error: true
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Install Rust toolchain
         run: rustup show active-toolchain || rustup toolchain install
       - uses: Swatinem/rust-cache@v2
@@ -96,7 +96,7 @@ jobs:
       - run: cargo test -p noren --test golden -- --ignored --nocapture
       - name: Upload actual, diff and newly recorded images
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: golden-images
           path: |
@@ -108,7 +108,7 @@ jobs:
     name: coverage (pure crates ≥ 85 %)
     runs-on: macos-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Install Rust toolchain
         run: rustup show active-toolchain || rustup toolchain install && rustup component add llvm-tools-preview
       - uses: Swatinem/rust-cache@v2
@@ -124,7 +124,7 @@ jobs:
     name: waybar corpus
     runs-on: macos-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Install Rust toolchain
         run: rustup show active-toolchain || rustup toolchain install
       - uses: Swatinem/rust-cache@v2
@@ -133,7 +133,7 @@ jobs:
       - run: scripts/fetch-corpus.sh
       - run: cargo test -p noren-config -p noren-css --test corpus -- --nocapture
       - run: cargo build -p noren && python3 scripts/corpus-report.py
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: corpus-report
           path: docs/testing/corpus-report.md
@@ -142,7 +142,7 @@ jobs:
     name: MSRV (1.88)
     runs-on: macos-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Install MSRV toolchain
         run: rustup toolchain install 1.88 --profile minimal
       - uses: Swatinem/rust-cache@v2
@@ -155,7 +155,7 @@ jobs:
     name: cargo-deny (licenses, bans, sources, advisories)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: EmbarkStudios/cargo-deny-action@v2
         with:
           command: check all
@@ -164,7 +164,7 @@ jobs:
     name: cargo-audit
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: rustsec/audit-check@v2
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
@@ -174,7 +174,7 @@ jobs:
     name: cargo-machete
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: taiki-e/install-action@v2
         with:
           tool: cargo-machete
