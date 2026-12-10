@@ -14,3 +14,13 @@ workspace = true
 
 [dependencies]
 tracing.workspace = true
+noren-core.workspace = true
+noren-css.workspace = true
+block2.workspace = true
+dispatch2 = { version = "0.3", default-features = false, features = ["std", "block2", "objc2"] }
+objc2.workspace = true
+objc2-foundation = { workspace = true, features = ["NSString", "NSGeometry", "NSArray", "NSDictionary", "NSValue", "NSObject", "NSNotification", "NSDistributedNotificationCenter", "NSOperation", "NSUserDefaults", "NSRunLoop", "NSDate"] }
+objc2-app-kit = { workspace = true, features = ["NSApplication", "NSRunningApplication", "NSScreen", "NSWindow", "NSPanel", "NSView", "NSColor", "NSColorSpace", "NSAppearance", "NSResponder", "NSGraphics", "NSEvent", "NSTrackingArea", "objc2-quartz-core", "objc2-core-foundation"] }
+objc2-core-foundation = { workspace = true, features = ["CFCGTypes"] }
+objc2-core-graphics = { workspace = true, features = ["CGDirectDisplay", "CGDisplayConfiguration", "CGWindowLevel"] }
+objc2-quartz-core = { workspace = true, features = ["CALayer", "CATransaction"] }

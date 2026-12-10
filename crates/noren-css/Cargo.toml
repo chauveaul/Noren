@@ -14,3 +14,7 @@ workspace = true
 
 [dependencies]
 thiserror.workspace = true
+cssparser.workspace = true
+
+[dev-dependencies]
+insta.workspace = true

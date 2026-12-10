@@ -1,9 +1,13 @@
-//! Platform-independent core of noren: the bar model, the node tree that modules render into,
-//! the module trait and the update scheduler.
+//! Platform-independent core of noren: the bar model, display geometry and output matching,
+//! the layout engine, the module trait and the update scheduler.
 //!
 //! Nothing in this crate touches AppKit, so it can be unit-tested anywhere. See
 //! `docs/adr/003-threading-model.md` for how updates flow from module workers to the main thread.
 
+pub mod bar;
+pub mod geometry;
+pub mod layout;
 pub mod module;
+pub mod output;
 
 pub use module::{ModuleGroup, ModuleInfo};

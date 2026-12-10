@@ -1,0 +1,33 @@
+# cargo-fuzz targets (NORE-123). Not a workspace member: needs nightly.
+#   cargo install cargo-fuzz
+#   cargo +nightly fuzz run css_parse -- -dict=fuzz/css.dict
+#   cargo +nightly fuzz run markup_parse
+[package]
+name = "noren-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2021"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+noren-css = { path = "../crates/noren-css" }
+noren-format = { path = "../crates/noren-format" }
+
+[[bin]]
+name = "css_parse"
+path = "fuzz_targets/css_parse.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "markup_parse"
+path = "fuzz_targets/markup_parse.rs"
+test = false
+doc = false
+bench = false
+
+[workspace]

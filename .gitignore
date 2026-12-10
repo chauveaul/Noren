@@ -6,3 +6,8 @@
 /tests/corpus/files/
 # Spike output (screenshots, traces) that is too big to commit
 /docs/spikes/out/
+# cargo-fuzz build output, generated corpus and crash artifacts
+/fuzz/target/
+/fuzz/corpus/
+/fuzz/artifacts/
+/fuzz/coverage/

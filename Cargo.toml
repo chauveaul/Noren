@@ -1,5 +1,6 @@
 [workspace]
 members = ["crates/*", "spikes/notch", "spikes/render", "spikes/tray", "spikes/sensors"]
+exclude = ["fuzz"]
 default-members = ["crates/*"]
 resolver = "2"
 
@@ -41,6 +42,12 @@ objc2-core-foundation = "0.3"
 objc2-core-graphics = "0.3"
 objc2-core-text = "0.3"
 block2 = "0.6"
+
+# noren-only
+cssparser = "0.38"
+taffy = { version = "0.16", default-features = false, features = ["std", "taffy_tree", "flexbox", "content_size"] }
+unicode-segmentation = "1.14"
+insta = "1.49"
 
 [workspace.lints.rust]
 unsafe_op_in_unsafe_fn = "deny"

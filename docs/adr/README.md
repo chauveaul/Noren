@@ -6,7 +6,7 @@ means a new ADR that marks the old one **Superseded by ADR-NNN**. Don't rewrite 
 | ADR | Decision | Status |
 |---|---|---|
 | [001](001-rendering.md) | One `NSPanel` per bar per display, a retained `CALayer` tree, CoreText text, taffy layout | Accepted |
-| [002](002-css-dialect.md) | GTK3 CSS subset parsed with `cssparser` + `selectors`, waybar selector compatibility, `-noren-*` extensions | Accepted |
+| [002](002-css-dialect.md) | GTK3 CSS subset parsed with `cssparser` and a handwritten GTK selector matcher, waybar selector compatibility, `-noren-*` extensions | Accepted (amended) |
 | [003](003-threading.md) | AppKit on the main thread, module workers on tokio, one coalesced update channel | Accepted |
 | [004](004-config.md) | waybar's JSONC schema 1:1, `~/.config/noren` with `~/.config/waybar` fallback | Accepted |
 | [005](005-ipc.md) | Unix socket, JSON lines, `noren msg`; SIGUSR1/SIGUSR2 kept; `signal N` replaces SIGRTMIN+N | Accepted |

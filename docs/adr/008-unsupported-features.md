@@ -47,14 +47,18 @@ level 25 covers it.
 New bar keys (➕), with defaults:
 
 ```jsonc
-"menubar": "overlay",   // overlay | replace | below. Default: overlay if the menu bar auto-hides, else below
+"menubar": "auto",      // auto | overlay | replace | below. auto = overlay if the menu bar auto-hides, else below
 "notch": "split",       // split | ignore. Default: split on screens that report a notch
 "notch-margin": 80,     // pt kept free on each side of the notch, for notch overlays (VibeNotch ~74 pt ears)
 "max-segment": null,    // optional cap on each half's width, so splits don't sprawl
+"notch-center": "right", // hide | left | right: where modules-center goes on a split bar
 "notch-fallback-width": 0, // virtual gap on notch-less screens
+"dock": "avoid",        // avoid | ignore: keep a bottom/side bar clear of a visible Dock
 "fullscreen": "show"    // show | hide over fullscreen Spaces
 ```
 
+- **`auto`** (default) follows the "Automatically hide and show the menu bar" setting and
+  re-resolves when it changes (`AppleInterfaceMenuBarHidingChangedNotification`, NORE-83).
 - **`overlay`** (level 24, top strip): fades out and becomes click-through while the system
   menu bar is revealed (top-edge tracking area plus the `Menubar` window), then comes back.
 - **`replace`** (level 25): covers the menu bar for good. Opt-in, because app menus are then

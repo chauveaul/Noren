@@ -1,0 +1,5 @@
+{
+  "position": "top", "height": 44,
+  "modules-left": ["custom/shadows", "custom/sides", "custom/corners", "custom/repeat"],
+  "modules-right": ["custom/outline", "custom/double", "custom/groove", "custom/inout", "custom/0O0"],
+}

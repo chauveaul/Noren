@@ -1,6 +1,6 @@
 [package]
 name = "noren-render"
-description = "Layout (taffy) and CALayer/CoreText rendering for noren"
+description = "CALayer + CoreText renderer for noren"
 version.workspace = true
 authors.workspace = true
 license.workspace = true
@@ -14,3 +14,13 @@ workspace = true
 
 [dependencies]
 noren-core.workspace = true
+noren-css.workspace = true
+noren-format.workspace = true
+tracing.workspace = true
+objc2.workspace = true
+objc2-foundation = { workspace = true, features = ["NSString", "NSArray", "NSDictionary", "NSValue", "NSAttributedString", "NSObject", "NSGeometry"] }
+objc2-app-kit = { workspace = true, features = ["NSFont", "NSFontDescriptor", "NSFontManager", "NSAttributedString", "NSColor", "NSImage", "NSGraphicsContext", "objc2-core-foundation", "objc2-core-graphics"] }
+objc2-quartz-core = { workspace = true, features = ["CALayer", "CAGradientLayer", "CAShapeLayer", "CATransaction", "objc2-core-graphics"] }
+objc2-core-foundation = { workspace = true, features = ["CFAttributedString", "CFString", "CFCGTypes"] }
+objc2-core-graphics = { workspace = true, features = ["CGColor", "CGColorSpace", "CGContext", "CGBitmapContext", "CGImage", "CGPath", "CGGeometry"] }
+objc2-core-text = { workspace = true, features = ["CTLine", "CTFont", "objc2-core-graphics"] }

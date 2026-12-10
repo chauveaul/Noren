@@ -1,5 +1,6 @@
 //! `noren`: a waybar-compatible status bar for macOS.
 
+mod bars;
 mod cli;
 mod logging;
 mod msg;
@@ -41,8 +42,21 @@ fn run_bar(cli: &Cli) -> Result<()> {
         modules = noren_modules::COMPILED.len(),
         "compiled-in modules"
     );
-    // The bar window arrives in M1 (NSPanel shell). Until then the binary only resolves its
-    // inputs, which keeps the CLI and logging testable from day one.
-    tracing::warn!("the bar itself is not implemented yet (milestone M1)");
+    let Some(config) = config else {
+        anyhow::bail!("no config found; put one at ~/.config/noren/config.jsonc (or pass -c)");
+    };
+    let mtm = noren_macos::MainThreadMarker::new()
+        .ok_or_else(|| anyhow::anyhow!("noren must start on the main thread"))?;
+    noren_macos::app::run(mtm, move |mtm| match bars::App::new(mtm, config, style) {
+        Ok(app) => {
+            bars::APP.with(|a| *a.borrow_mut() = Some(app));
+            bars::with_app(|a| a.start());
+            bars::spawn_watcher();
+        }
+        Err(e) => {
+            tracing::error!("{e:#}");
+            noren_macos::app::quit(mtm);
+        }
+    });
     Ok(())
 }

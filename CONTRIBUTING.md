@@ -5,11 +5,11 @@
 | Crate | What lives there | Platform code? |
 |---|---|---|
 | `crates/noren` | Binary: CLI (clap), logging, app lifecycle, `noren msg` | yes |
-| `crates/noren-core` | Bar model, node tree, module trait, scheduler | no |
+| `crates/noren-core` | Bar model, display geometry, `output` matching, taffy layout, module trait, scheduler | no |
 | `crates/noren-css` | GTK-CSS dialect: parser, selectors, cascade, computed styles | no |
 | `crates/noren-config` | Config/style discovery, JSONC, includes, validation | no |
 | `crates/noren-format` | `format` strings and Pango markup | no |
-| `crates/noren-render` | taffy layout, CALayer + CoreText renderer | yes |
+| `crates/noren-render` | CALayer + CoreText renderer (layout is computed in noren-core) | yes |
 | `crates/noren-macos` | Safe wrappers over AppKit, IOKit, CoreAudio, CoreWLAN, AX, private frameworks | yes |
 | `crates/noren-modules` | All modules, one cargo feature per group | yes |
 | `crates/noren-ipc` | Socket protocol shared by the bar and `noren msg` | no |

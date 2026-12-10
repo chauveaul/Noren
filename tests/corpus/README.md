@@ -18,8 +18,9 @@ the fetch script first.
 - **Config parser (M1):** every file must load with zero errors. Watch out for the jsoncpp
   quirks waybar accepts (`Json::CharReaderBuilder` defaults): `//` and `/* */` comments,
   trailing commas, **trailing data after the root value** (`RoastBeefer00__nix-home`), and
-  `\x` escapes (rewritten to `\u00` before parsing). `theopn__haunted-tiles` doesn't parse as
-  strict JSON either, so it's the second lenient-parser test case.
+  `\x` escapes (rewritten to `\u00` before parsing). `theopn__haunted-tiles` has a missing
+  comma between two members, which jsoncpp rejects too, so waybar can't load it either. It's
+  the expected-error case (`crates/noren-config/tests/corpus.rs`).
 - **CSS parser (M1/M2):** every `style.css` must parse with only "unsupported property" warnings
   listed in ADR-002.
 - **Parity priorities:** the table below shows which modules real configs actually use. It sets

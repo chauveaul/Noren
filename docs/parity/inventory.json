@@ -12976,7 +12976,22 @@
   {
    "item": "bar: `menubar`",
    "status": "➕",
-   "note": "overlay | replace | below: how the bar shares the top strip with the system menu bar (notch.md)"
+   "note": "auto | overlay | replace | below: how the bar shares the top strip with the system menu bar; auto follows the menu bar auto-hide setting (notch.md)"
+  },
+  {
+   "item": "bar: `notch-center`",
+   "status": "➕",
+   "note": "hide | left | right: where `modules-center` goes on a split bar (default right)"
+  },
+  {
+   "item": "bar: `dock`",
+   "status": "➕",
+   "note": "avoid | ignore: keep bottom/side bars clear of a visible Dock (default avoid)"
+  },
+  {
+   "item": "CSS: `window#waybar.notched`, `.no-notch`",
+   "status": "➕",
+   "note": "whether the bar is split around a notch (css-nodes.md)"
   },
   {
    "item": "bar: `notch`",
@@ -13039,15 +13054,40 @@
    "note": "yabai via its socket and signals"
   },
   {
-   "item": "CSS `backdrop-filter: blur(Npx)`, `-noren-material`",
+   "item": "CSS `backdrop-filter: blur(Npx)` / `-noren-backdrop-blur`, `-noren-material`",
    "status": "➕",
    "note": "NSVisualEffectView behind a box (render.md)"
+  },
+  {
+   "item": "CSS `-noren-corner-curve: continuous`",
+   "status": "➕",
+   "note": "squircle corners (`CALayer.cornerCurve`)"
+  },
+  {
+   "item": "CSS `-noren-cursor`",
+   "status": "➕",
+   "note": "pointer shape over a node (plain `cursor` stays ignored, as in GTK)"
+  },
+  {
+   "item": "CSS `#noren`",
+   "status": "➕",
+   "note": "alias of `#waybar`: `window#noren` matches the bar window"
+  },
+  {
+   "item": "CSS `@media (prefers-color-scheme: dark|light)`",
+   "status": "➕",
+   "note": "follows the system appearance live, alongside style-dark.css / style-light.css"
+  },
+  {
+   "item": "CSS `@noren-display \"<glob>\" { … }`",
+   "status": "➕",
+   "note": "rules for one display, case-insensitive `*`/`?` match on its name (css-nodes.md)"
   }
  ],
  "counts": {
   "✅": 810,
   "🔁": 314,
-  "➕": 16,
+  "➕": 24,
   "❌": 642
  }
 }

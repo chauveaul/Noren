@@ -1,0 +1,5 @@
+---
+source: crates/noren-css/tests/snapshots.rs
+expression: "diags.join(\"\\n\")"
+---
+

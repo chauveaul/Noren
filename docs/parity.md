@@ -6,7 +6,7 @@ Legend: ✅ same behavior · 🔁 macOS substitute · ➕ noren extension · ❌
 
 This matrix is the definition of done for 1.0: every ✅ and 🔁 row works, every ❌ row is documented.
 
-**1782 rows:** 810 ✅ · 314 🔁 · 16 ➕ · 642 ❌ (70 module pages, 1139 module options, 39 bar options).
+**1790 rows:** 810 ✅ · 314 🔁 · 24 ➕ · 642 ❌ (70 module pages, 1139 module options, 39 bar options).
 
 ## Bar options (waybar(5))
 
@@ -2045,7 +2045,10 @@ CSS: `#wwan` (❌)
 
 | Extension | What it does |
 |---|---|
-| bar: `menubar` | overlay \| replace \| below: how the bar shares the top strip with the system menu bar (notch.md) |
+| bar: `menubar` | auto \| overlay \| replace \| below: how the bar shares the top strip with the system menu bar; auto follows the menu bar auto-hide setting (notch.md) |
+| bar: `notch-center` | hide \| left \| right: where `modules-center` goes on a split bar (default right) |
+| bar: `dock` | avoid \| ignore: keep bottom/side bars clear of a visible Dock (default avoid) |
+| CSS: `window#waybar.notched`, `.no-notch` | whether the bar is split around a notch (css-nodes.md) |
 | bar: `notch` | split \| ignore: split modules around the camera housing |
 | bar: `notch-margin` | pt kept free on each side of the notch for notch overlays such as VibeNotch (default 80) |
 | bar: `max-segment` | cap on each split half's width |
@@ -2058,5 +2061,10 @@ CSS: `#wwan` (❌)
 | clock/controlcenter actions | open Notification Center / Control Center (AXPress on system extras) |
 | module `aerospace/workspaces`, `aerospace/window`, `aerospace/mode` | AeroSpace via its CLI/socket |
 | module `yabai/workspaces`, `yabai/window` | yabai via its socket and signals |
-| CSS `backdrop-filter: blur(Npx)`, `-noren-material` | NSVisualEffectView behind a box (render.md) |
+| CSS `backdrop-filter: blur(Npx)` / `-noren-backdrop-blur`, `-noren-material` | NSVisualEffectView behind a box (render.md) |
+| CSS `-noren-corner-curve: continuous` | squircle corners (`CALayer.cornerCurve`) |
+| CSS `-noren-cursor` | pointer shape over a node (plain `cursor` stays ignored, as in GTK) |
+| CSS `#noren` | alias of `#waybar`: `window#noren` matches the bar window |
+| CSS `@media (prefers-color-scheme: dark|light)` | follows the system appearance live, alongside style-dark.css / style-light.css |
+| CSS `@noren-display "<glob>" { … }` | rules for one display, case-insensitive `*`/`?` match on its name (css-nodes.md) |
 
