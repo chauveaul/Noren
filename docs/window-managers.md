@@ -19,6 +19,16 @@ AeroSpace, then yabai, then plain macOS Spaces.
 "niri/workspaces": { "format": "{icon} {windows}", "format-icons": { "active": "●", "default": "○" } }
 ```
 
+Windows stay clear of the bar on their own with makiwm 0.4.12 or newer: each bar with
+`"exclusive": true` (the default) reserves the strip from the screen edge to its far side
+(margins and, for `menubar: below`, the menu bar included), as a layer-shell exclusive zone does on
+Wayland. makiwm's `gaps` and `layout { struts { } }` still apply inside what's left, so
+`struts { top -8 }` pulls windows 8pt closer to a top bar. Bars in `hide`, `invisible` or
+`overlay` mode, autohiding bars and bars hidden with `noren msg toggle` reserve nothing. A bar
+hidden over a fullscreen app keeps its space, so other workspaces don't re-tile. The space comes
+back when noren quits or crashes, and noren sends it again when makiwm restarts. Older makiwm
+versions ignore it: reserve the space with `layout { struts { top 46 } }` instead.
+
 ## AeroSpace
 
 ```jsonc

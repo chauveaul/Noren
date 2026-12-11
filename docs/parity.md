@@ -31,7 +31,7 @@ This matrix is the definition of done for 1.0: every ✅ and 🔁 row works, eve
 | `mode` | string |  | 🔁 | `dock`, `overlay`, `invisible` as in waybar; `hide` shows the bar on top while ⌘ is held (polled, no Accessibility permission); also `noren msg set-mode` |
 | `start_hidden` | bool | *false* | ✅ |  |
 | `modifier-reset` | string | *press* | 🔁 | `press` (default); `release` keeps the bar while the pointer is on it after ⌘ is released |
-| `exclusive` | bool | *true* | 🔁 | no layer-shell exclusive zone: overlay mode needs none; otherwise the makiwm handshake / yabai / AeroSpace recipes (docs/spikes/screen-space.md) |
+| `exclusive` | bool | *true* | 🔁 | with makiwm ≥ 0.4.12, a dock-mode bar reserves its strip over IPC (`SetExclusiveZone`), like a layer-shell exclusive zone; yabai and AeroSpace need their own setting (docs/window-managers.md) |
 | `fixed-center` | bool | *true* | ✅ |  |
 | `passthrough` | bool | *false* | ✅ | NSWindow.ignoresMouseEvents |
 | `ipc` | bool | false | ❌ | sway's bar IPC (`bar_id`): replaced by `noren msg show\|hide\|toggle\|set-mode --bar <id>` |
@@ -93,7 +93,7 @@ This matrix is the definition of done for 1.0: every ✅ and 🔁 row works, eve
 | `style-light.css` / `style-dark.css` by system appearance | ✅ | NSApp.effectiveAppearance KVO |
 | `@import` in style.css | ✅ |  |
 | Hide mode (show while modifier held) | 🔁 | ⌘, polled ten times a second; no Accessibility permission |
-| Layer-shell exclusive zone | 🔁 | see `exclusive` |
+| Layer-shell exclusive zone | 🔁 | makiwm's `SetExclusiveZone`; see `exclusive` |
 | GTK tooltips | 🔁 | a click-through panel with GTK's `tooltip > box > label` nodes; 500 ms hover delay (60 ms while browsing), live updates, multi-line |
 | Scroll events | 🔁 | wheel notches are steps; trackpad deltas accumulate to `smooth-scrolling-threshold`, which defaults to 10 pt (waybar's 0 would fire on every trackpad event) |
 | Mouse buttons | ✅ | left/middle/right/back/forward, double and triple clicks, `-release` variants |

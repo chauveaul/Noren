@@ -2,7 +2,7 @@
 //! `noren msg toggle` switch, hide mode's modifier, and noren's edge-hover `autohide`.
 //!
 //! waybar's modes (`mode`):
-//! - `dock` (default): shown, reserving space (macOS has no exclusive zones; see parity).
+//! - `dock` (default): shown, reserving space (with makiwm; see [`Visibility::reserves_space`]).
 //! - `hide`: hidden; shown on top while the bar modifier is held (⌘ here, Super on sway).
 //! - `invisible`: hidden.
 //! - `overlay`: shown on top of windows, reserving nothing.
@@ -124,6 +124,14 @@ impl Visibility {
         }
     }
 
+    /// Whether the bar keeps windows out of its strip (an exclusive zone, NORE-432): a dock-mode
+    /// bar the user hasn't hidden and that doesn't autohide, as waybar drops the zone for
+    /// hidden and overlay bars. A fullscreen app hiding the bar keeps the zone, so windows on
+    /// other workspaces don't re-tile.
+    pub fn reserves_space(&self) -> bool {
+        self.user_visible && self.mode == Mode::Dock && !self.autohide
+    }
+
     /// Whether something must be polled: the modifier (hide mode) or the pointer (autohide).
     pub fn needs_polling(&self) -> bool {
         self.user_visible && (self.mode == Mode::Hide || self.autohide)
@@ -239,6 +247,20 @@ impl Hysteresis {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_shown_dock_bars_reserve_space() {
+        assert!(Visibility::new(Mode::Dock, false, false).reserves_space());
+        assert!(!Visibility::new(Mode::Dock, true, false).reserves_space());
+        assert!(!Visibility::new(Mode::Dock, false, true).reserves_space());
+        for m in [Mode::Hide, Mode::Invisible, Mode::Overlay] {
+            assert!(!Visibility::new(m, false, false).reserves_space());
+        }
+        let mut v = Visibility::new(Mode::Dock, false, false);
+        v.hide_in_fullscreen = true;
+        v.fullscreen = true;
+        assert!(v.reserves_space());
+    }
 
     #[test]
     fn fullscreen_hides_when_asked() {

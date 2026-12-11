@@ -108,6 +108,8 @@ struct Bar {
     slider_values: Vec<f64>,
     /// The slider being dragged.
     dragging: Option<usize>,
+    /// The space the bar reserves along its display's edge, from its last placement (NORE-432).
+    zone: Option<noren_core::geometry::ExclusiveZone>,
 }
 
 pub struct App {
@@ -136,6 +138,8 @@ pub struct App {
     told_reload: bool,
     /// `subscribe` connections.
     pub subscribers: Vec<tokio::sync::mpsc::UnboundedSender<noren_ipc::Event>>,
+    /// The exclusive zones makiwm holds for the bars (NORE-432).
+    zones: tokio::sync::watch::Sender<Vec<noren_modules::niri::ZoneClaim>>,
 }
 
 pub fn mtime(p: &Path) -> Option<SystemTime> {
@@ -215,6 +219,9 @@ impl App {
         styler.prefs = noren_macos::input::display_prefs(mtm);
         noren_modules::schedule::set_low_power(noren_macos::power::low_power_mode());
         styler.theme = noren_macos::theme::theme_colors(mtm);
+        let (zones, claims) = tokio::sync::watch::channel(vec![]);
+        host.handle()
+            .spawn(noren_modules::niri::hold_exclusive_zones(claims));
         let mut app = App {
             mtm,
             sources,
@@ -234,6 +241,7 @@ impl App {
             error,
             told_reload: false,
             subscribers: vec![],
+            zones,
         };
         app.rewatch();
         Ok(app)
@@ -410,6 +418,7 @@ impl App {
                     animating: false,
                     slider_values: vec![],
                     dragging: None,
+                    zone: None,
                 });
             }
         }
@@ -434,7 +443,53 @@ impl App {
             self.relayout(i);
             self.apply_visibility(i, false);
         }
+        self.publish_zones();
         self.update_poll();
+    }
+
+    /// Tells makiwm what the bars reserve (NORE-432): per display, the union of its `exclusive`
+    /// bars that reserve space now. Sent only when it changed.
+    fn publish_zones(&self) {
+        let mut claims: Vec<noren_modules::niri::ZoneClaim> = vec![];
+        for b in &self.bars {
+            let exclusive = b
+                .config
+                .get("exclusive")
+                .and_then(Value::as_bool)
+                .unwrap_or(true);
+            let Some(z) = b.zone.filter(|_| exclusive && b.vis.reserves_space()) else {
+                continue;
+            };
+            let f = b.display.frame;
+            let i = match claims.iter().position(|c| c.display == b.display.name) {
+                Some(i) => i,
+                None => {
+                    claims.push(noren_modules::niri::ZoneClaim {
+                        display: b.display.name.clone(),
+                        frame: (f.x, f.y, f.w, f.h),
+                        ..Default::default()
+                    });
+                    claims.len() - 1
+                }
+            };
+            let c = &mut claims[i];
+            let u = noren_core::geometry::ExclusiveZone {
+                top: c.top,
+                right: c.right,
+                bottom: c.bottom,
+                left: c.left,
+            }
+            .union(z);
+            (c.top, c.right, c.bottom, c.left) = (u.top, u.right, u.bottom, u.left);
+        }
+        self.zones.send_if_modified(|cur| {
+            if *cur == claims {
+                return false;
+            }
+            tracing::debug!(?claims, "exclusive zones");
+            *cur = claims;
+            true
+        });
     }
 
     /// Shows or hides bar `i` per its visibility state, fading unless Reduce Motion is on
@@ -454,6 +509,8 @@ impl App {
             .menubar
             .level();
         bar.window.set_level(layer.window_level(placement_level));
+        self.publish_zones();
+        let bar = &mut self.bars[i];
         if shown.visible == bar.on_screen {
             return;
         }
@@ -1139,6 +1196,7 @@ impl App {
         // NORE-446: a whole relayout (restyle, layout, render) should stay far under a frame.
         let started = std::time::Instant::now();
         self.relayout_inner(i);
+        self.publish_zones();
         let took = started.elapsed();
         if took > std::time::Duration::from_millis(8) {
             tracing::warn!(
@@ -1182,6 +1240,11 @@ impl App {
         if bar.model.apply_placement(&placement) {
             restyle_animated(&self.styler, bar, reduce);
         }
+        bar.zone = Some(noren_core::geometry::ExclusiveZone::for_bar(
+            bar.model.geometry.position,
+            placement.frame,
+            &bar.display,
+        ));
         let mut m = Measurer {
             engine: &mut self.text,
             labels: &bar.labels,

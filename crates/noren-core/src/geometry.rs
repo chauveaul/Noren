@@ -556,10 +556,98 @@ pub fn bar_frame(
     }
 }
 
+/// The space a bar reserves along its display's edge (NORE-432): from that edge of the display
+/// to the bar's far side, so it covers the bar, its margin and, for a bar below the menu bar,
+/// the menu bar strip. makiwm keeps windows out of it (`SetExclusiveZone`). Only the bar's own
+/// edge is non-zero.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct ExclusiveZone {
+    pub top: f64,
+    pub right: f64,
+    pub bottom: f64,
+    pub left: f64,
+}
+
+impl ExclusiveZone {
+    pub fn for_bar(position: Position, frame: Rect, display: &Display) -> Self {
+        let d = display.frame;
+        let mut z = ExclusiveZone::default();
+        match position {
+            Position::Top => z.top = frame.max_y() - d.y,
+            Position::Bottom => z.bottom = d.max_y() - frame.y,
+            Position::Left => z.left = frame.max_x() - d.x,
+            Position::Right => z.right = d.max_x() - frame.x,
+        }
+        let clamp = |v: f64| v.clamp(0.0, d.w.max(d.h));
+        ExclusiveZone {
+            top: clamp(z.top),
+            right: clamp(z.right),
+            bottom: clamp(z.bottom),
+            left: clamp(z.left),
+        }
+    }
+
+    /// The edge-by-edge maximum, for two bars on one display.
+    pub fn union(self, o: ExclusiveZone) -> ExclusiveZone {
+        ExclusiveZone {
+            top: self.top.max(o.top),
+            right: self.right.max(o.right),
+            bottom: self.bottom.max(o.bottom),
+            left: self.left.max(o.left),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn exclusive_zone_reaches_from_the_edge_to_the_far_side() {
+        let mut d = external();
+        d.frame = Rect::new(1800.0, 0.0, 2560.0, 1440.0);
+        let top = Rect::new(1808.0, 0.0, 2544.0, 46.0);
+        assert_eq!(
+            ExclusiveZone::for_bar(Position::Top, top, &d),
+            ExclusiveZone {
+                top: 46.0,
+                ..Default::default()
+            }
+        );
+        // Below a 24pt menu bar with an 8pt margin: the strip counts too.
+        let below = Rect::new(1800.0, 32.0, 2560.0, 30.0);
+        assert_eq!(ExclusiveZone::for_bar(Position::Top, below, &d).top, 62.0);
+        let bottom = Rect::new(1800.0, 1400.0, 2560.0, 30.0);
+        assert_eq!(
+            ExclusiveZone::for_bar(Position::Bottom, bottom, &d).bottom,
+            40.0
+        );
+        let left = Rect::new(1804.0, 0.0, 40.0, 1440.0);
+        assert_eq!(ExclusiveZone::for_bar(Position::Left, left, &d).left, 44.0);
+        let right = Rect::new(4320.0, 0.0, 40.0, 1440.0);
+        let z = ExclusiveZone::for_bar(Position::Right, right, &d);
+        assert_eq!((z.right, z.top, z.left, z.bottom), (40.0, 0.0, 0.0, 0.0));
+        // Off the display (stale geometry): nothing negative or absurd.
+        let off = Rect::new(0.0, -100.0, 100.0, 30.0);
+        assert_eq!(ExclusiveZone::for_bar(Position::Top, off, &d).top, 0.0);
+        assert_eq!(
+            ExclusiveZone {
+                top: 46.0,
+                ..Default::default()
+            }
+            .union(ExclusiveZone {
+                top: 30.0,
+                bottom: 20.0,
+                ..Default::default()
+            }),
+            ExclusiveZone {
+                top: 46.0,
+                bottom: 20.0,
+                ..Default::default()
+            }
+        );
+    }
 
     /// The 14" M4 measured in M0 (notch x 790 w 220 h 38), Dock at the bottom (60 pt).
     fn macbook() -> Display {

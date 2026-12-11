@@ -160,7 +160,7 @@
    "default": "*true*",
    "desc": "Option to request an exclusive zone from the compositor. Disable this to allow drawing application windows underneath or on top of the bar.",
    "status": "🔁",
-   "note": "no layer-shell exclusive zone: overlay mode needs none; otherwise the makiwm handshake / yabai / AeroSpace recipes (docs/spikes/screen-space.md)"
+   "note": "with makiwm ≥ 0.4.12, a dock-mode bar reserves its strip over IPC (`SetExclusiveZone`), like a layer-shell exclusive zone; yabai and AeroSpace need their own setting (docs/window-managers.md)"
   },
   {
    "name": "fixed-center",
@@ -12912,7 +12912,7 @@
   {
    "item": "Layer-shell exclusive zone",
    "status": "🔁",
-   "note": "see `exclusive`"
+   "note": "makiwm's `SetExclusiveZone`; see `exclusive`"
   },
   {
    "item": "GTK tooltips",

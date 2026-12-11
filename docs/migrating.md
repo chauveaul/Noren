@@ -58,8 +58,8 @@ Commands it can't translate are reported: compositor CLIs (`swaymsg`, `hyprctl`:
 `makiwm msg`, `aerospace` or `yabai -m`), `notify-send`, `playerctl`, `wlogout`, and scripts
 reading `/sys` or `/proc`.
 
-**Bar options.** `ipc`, `gtk-layer-shell`, `exclusive` and `passthrough` are commented out
-with the reason.
+**Bar options.** `ipc`, `gtk-layer-shell` and `passthrough` are commented out with the
+reason. `exclusive` stays: with makiwm it keeps windows out of the bar's strip.
 
 **The notch.** On a Mac with a notch, a top bar's `modules-center` would sit beside it. The
 migration moves those modules to the start of `modules-right`, so you choose where they go

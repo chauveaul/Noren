@@ -408,6 +408,154 @@ async fn read_events(
     Ok(())
 }
 
+/// The space noren's bars take along one display's edges (NORE-432), for makiwm's
+/// `SetExclusiveZone`: distances from each edge of the display, in points.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct ZoneClaim {
+    /// The display's name and frame (global, top-left origin), matched to a makiwm output.
+    pub display: String,
+    pub frame: (f64, f64, f64, f64),
+    pub top: f64,
+    pub right: f64,
+    pub bottom: f64,
+    pub left: f64,
+}
+
+/// The `SetExclusiveZone` requests for `claims` on makiwm's `outputs`. Outputs claimed before
+/// (`sent`) and not now get zeros, which drops them. Returns the requests and the outputs now
+/// claimed.
+pub fn zone_requests(
+    claims: &[ZoneClaim],
+    outputs: &[Output],
+    sent: &[String],
+) -> (Vec<Value>, Vec<String>) {
+    let mut reqs = vec![];
+    let mut now = vec![];
+    for c in claims {
+        let Some(o) = match_output(outputs, c.frame, &c.display) else {
+            continue;
+        };
+        reqs.push(serde_json::json!({"SetExclusiveZone": {
+            "output": o.name, "top": c.top, "right": c.right, "bottom": c.bottom, "left": c.left,
+        }}));
+        now.push(o.name.clone());
+    }
+    for name in sent.iter().filter(|n| !now.contains(n)) {
+        reqs.push(serde_json::json!({"SetExclusiveZone": {"output": name}}));
+    }
+    (reqs, now)
+}
+
+/// Keeps `claims` reserved in makiwm for as long as noren runs: one connection holds them
+/// (makiwm drops a connection's zones when it closes, so a crash gives the space back), every
+/// change is sent again, and a restarted makiwm gets them on reconnect. A makiwm without
+/// `SetExclusiveZone` (before 0.4.12) is told once and left alone until it restarts.
+pub async fn hold_exclusive_zones(claims: tokio::sync::watch::Receiver<Vec<ZoneClaim>>) {
+    hold_exclusive_zones_at(None, claims).await
+}
+
+/// [`hold_exclusive_zones`] on a given socket (tests), or the discovered one.
+pub async fn hold_exclusive_zones_at(
+    path: Option<PathBuf>,
+    mut claims: tokio::sync::watch::Receiver<Vec<ZoneClaim>>,
+) {
+    let mut delay = Duration::from_millis(500);
+    let mut told_unsupported = false;
+    loop {
+        let target = path.clone().or_else(socket_path);
+        let stream = match &target {
+            Some(p) => tokio::net::UnixStream::connect(p).await.ok(),
+            None => None,
+        };
+        if let Some(s) = stream {
+            match zone_session(s, &mut claims, &mut told_unsupported).await {
+                Ok(()) => return, // noren is shutting down (the sender is gone)
+                Err(e) => {
+                    tracing::debug!("exclusive zones: {e}");
+                    delay = Duration::from_millis(500);
+                }
+            }
+        }
+        // Wait for makiwm, but wake for claim changes too (and stop when noren does).
+        tokio::select! {
+            _ = tokio::time::sleep(delay) => {}
+            changed = claims.changed() => if changed.is_err() { return },
+        }
+        delay = (delay * 2).min(Duration::from_secs(10));
+    }
+}
+
+/// One connection: send the claims, then resend on every change until makiwm hangs up.
+/// `Ok` when the claims' sender is dropped.
+async fn zone_session(
+    s: tokio::net::UnixStream,
+    claims: &mut tokio::sync::watch::Receiver<Vec<ZoneClaim>>,
+    told_unsupported: &mut bool,
+) -> Result<(), String> {
+    let (r, mut w) = s.into_split();
+    let mut lines = tokio::io::BufReader::new(r).lines();
+    let mut sent: Vec<String> = vec![];
+    let mut supported = true;
+    loop {
+        let current = claims.borrow_and_update().clone();
+        if supported && (!current.is_empty() || !sent.is_empty()) {
+            let outputs = ask(&mut w, &mut lines, &Value::String("Outputs".into())).await?;
+            let outputs = outputs.get("Ok").map(parse_outputs).unwrap_or_default();
+            let (reqs, now) = zone_requests(&current, &outputs, &sent);
+            for req in &reqs {
+                let reply = ask(&mut w, &mut lines, req).await?;
+                if let Some(e) = reply.get("Err").and_then(Value::as_str) {
+                    if e.contains("SetExclusiveZone") || e.contains("unknown variant") {
+                        if !*told_unsupported {
+                            tracing::info!(
+                                "makiwm doesn't take exclusive zones (it needs 0.4.12); \
+                                 windows may tile under the bar, see docs/window-managers.md"
+                            );
+                            *told_unsupported = true;
+                        }
+                        supported = false;
+                        break;
+                    }
+                    tracing::warn!("makiwm refused {req}: {e}");
+                }
+            }
+            if supported {
+                tracing::debug!(?now, "exclusive zones sent to makiwm");
+                sent = now;
+            }
+        }
+        // Idle until the claims change or makiwm goes away.
+        tokio::select! {
+            changed = claims.changed() => if changed.is_err() { return Ok(()) },
+            line = lines.next_line() => match line {
+                Ok(Some(_)) => {} // nothing is expected unprompted; ignore
+                _ => return Err("makiwm closed the connection".into()),
+            },
+        }
+    }
+}
+
+type ReplyLines = tokio::io::Lines<tokio::io::BufReader<tokio::net::unix::OwnedReadHalf>>;
+
+/// One request and its reply on an open connection.
+async fn ask(
+    w: &mut tokio::net::unix::OwnedWriteHalf,
+    lines: &mut ReplyLines,
+    req: &Value,
+) -> Result<Value, String> {
+    let mut line = req.to_string();
+    line.push('\n');
+    w.write_all(line.as_bytes())
+        .await
+        .map_err(|e| e.to_string())?;
+    let reply = lines
+        .next_line()
+        .await
+        .map_err(|e| e.to_string())?
+        .ok_or("makiwm closed the connection")?;
+    serde_json::from_str(&reply).map_err(|e| e.to_string())
+}
+
 /// The output matching a display at `frame` (global, top-left origin) named `name`: same
 /// logical rect, else the same name or model.
 pub fn match_output<'a>(

@@ -305,10 +305,6 @@ const BAR_OPTIONS: &[(&str, &str)] = &[
         "layer shell is Wayland's; noren uses NSPanel",
     ),
     (
-        "exclusive",
-        "the bar reserves its space unless it overlays the menu bar",
-    ),
-    (
         "passthrough",
         "use `\"layer\": \"bottom\"` or a transparent window for click-through",
     ),
