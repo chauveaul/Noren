@@ -235,6 +235,16 @@ impl Stylesheet {
         out
     }
 
+    /// Whether any rule's selector names one of these element names (`menu`, `menuitem`):
+    /// a style written for GTK's menus, so noren draws them itself (NORE-252).
+    pub fn mentions_element(&self, names: &[&str]) -> bool {
+        self.rules
+            .iter()
+            .flat_map(|r| &r.selectors)
+            .flat_map(|s| &s.parts)
+            .any(|(c, _)| c.name.as_deref().is_some_and(|n| names.contains(&n)))
+    }
+
     /// Every distinct `font-family` list (from `font-family` and `font`), in source order, for
     /// `noren doctor`'s font check (NORE-427).
     pub fn font_families(&self) -> Vec<Vec<String>> {
@@ -877,6 +887,17 @@ mod tests {
             report.ends_with("·   0  #battery.critical:not(.charging)\n"),
             "{report}"
         );
+    }
+
+    #[test]
+    fn mentions_element_sees_any_compound() {
+        let menu = super::Stylesheet::parse(
+            "#clock, window.popup menuitem:hover label { color: red }",
+            None,
+        );
+        assert!(menu.mentions_element(&["menu", "menuitem"]));
+        let plain = super::Stylesheet::parse("#clock, .menu-like, #menu { color: red }", None);
+        assert!(!plain.mentions_element(&["menu", "menuitem"]));
     }
 
     #[test]

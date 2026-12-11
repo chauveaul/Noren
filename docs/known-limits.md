@@ -115,10 +115,12 @@ this page is the short list of things you'd trip over while daily-driving the ba
   and hiding show within a second.
 - **image (M4):** `box#image > image` rather than waybar's bare `image#image`, so a selector
   written as `image#image` won't match; `#image` does.
-- **Module menus (M4):** `menu` / `menu-file` / `menu-actions` open a native macOS menu at the
-  pointer (submenus, separators, mnemonics; keyboard navigation for free). CSS `menu` and
-  `menuitem` rules don't apply: native menus follow the system's look (NORE-252 would draw a
-  styled one). Example: `docs/examples/power_menu.md`.
+- **Module menus (M4):** `menu` / `menu-file` / `menu-actions` open a menu at the pointer
+  (submenus, separators, mnemonics). Without `menu`/`menuitem` rules in the style it's a native
+  macOS menu, with VoiceOver and the system look. With them, noren draws GTK's nodes itself
+  (NORE-252): hover, ↑ ↓ → ← Return Esc, a click elsewhere closes it; VoiceOver doesn't read
+  that one yet, and the submenu arrow is a `›` glyph rather than GTK's icon. Example:
+  `docs/examples/power_menu.md`.
 - **AeroSpace, yabai, Spaces (M4):** see `docs/window-managers.md`. AeroSpace and yabai are
   polled each second (yabai at once with `noren yabai-signals`); neither was running on the
   development Mac, so both are tested against recorded JSON only. Spaces can't be switched by

@@ -100,6 +100,7 @@ fn to_request(r: MsgRequest) -> Result<Request> {
             value: set_value(&value)?,
         },
         MsgRequest::Action { module, action } => Request::Action { module, action },
+        MsgRequest::Menu { module, bar } => Request::Menu { module, bar },
         MsgRequest::List => Request::List,
         MsgRequest::State => Request::State,
         MsgRequest::Inspect { bar, selectors } => Request::Inspect { bar, selectors },

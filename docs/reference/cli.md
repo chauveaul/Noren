@@ -40,6 +40,7 @@ Send a request to the running bar.
 | `update <MODULE>` | Re-read modules now: all, or one by name (`battery#bat2`) or type (`battery`) |
 | `set <MODULE> <VALUE>` | Show output on a custom module, as if its script printed it: `noren msg set custom/vpn '{"text": "on", "class": "connected"}'`. |
 | `action <MODULE> <ACTION>` | Run a module's internal action (what its `actions` map can name) |
+| `menu <MODULE> --bar <BAR>` | Open a module's menu (`menu-file`) at the pointer, as its `menu` click would; for a keybinding: `noren msg menu custom/power`. |
 | `list` | List running modules and what they show. |
 | `state` | Print bars and modules as JSON. |
 | `inspect --bar <BAR> --selectors` | Print a bar's style tree (ids, classes, states, sizes) for CSS debugging. |

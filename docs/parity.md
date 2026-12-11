@@ -6,7 +6,7 @@ Legend: ✅ same behavior · 🔁 macOS substitute · ➕ noren extension · ❌
 
 This matrix is the definition of done for 1.0: every ✅ and 🔁 row works, every ❌ row is documented.
 
-**1834 rows:** 813 ✅ · 356 🔁 · 56 ➕ · 609 ❌ (70 module pages, 1139 module options, 39 bar options).
+**1835 rows:** 814 ✅ · 355 🔁 · 57 ➕ · 609 ❌ (70 module pages, 1139 module options, 39 bar options).
 
 ## Bar options (waybar(5))
 
@@ -102,7 +102,7 @@ This matrix is the definition of done for 1.0: every ✅ and 🔁 row works, eve
 | CSS `transition` / `@keyframes` | 🔁 | colors, opacity and box lengths interpolate; other properties switch halfway; Reduce Motion skips transitions |
 | `-gtk-icontheme("name")` | 🔁 | common freedesktop icon names map to SF Symbols |
 | Invalid config on reload | ➕ | the last good config stays and an error strip (`label#noren-error.error`) shows the message |
-| GTK menus (`menu-file`) | 🔁 | NSMenu built from the GtkBuilder XML subset |
+| GTK menus (`menu-file`) | 🔁 | the GtkBuilder XML subset, drawn by noren as GTK's nodes when the style styles menus (keyboard: ↑ ↓ → ← Return Esc), else a native NSMenu |
 | Cursor shapes (`cursor` option) | 🔁 | NSCursor equivalents for the cursor-shape-v1 names; unknown names → arrow |
 | fmt format strings (`{name:>3}`, `{used:0.1f}`, `{:{w}}`) | ✅ | fmt/std::format fill, align, sign, `#`, `0`, width, precision and types; fmt's column widths and float output |
 | chrono specs (`{:%H:%M}`, `{:L%A}`) | ✅ | chrono strftime; `L` uses the `locale` option; `%E`/`%O` modifiers are ignored; glibc `%-d` padding flags are accepted |
@@ -129,7 +129,7 @@ This matrix is the definition of done for 1.0: every ✅ and 🔁 row works, eve
 | `revealer.drawer, .drawer-child` | ✅ | drawer groups slide open over `transition-duration` |
 | `label#noren-error.error` | ➕ | the config error strip |
 | `tooltip, tooltip label` | 🔁 | native tooltip panel honors these nodes |
-| `menu, menuitem` | 🔁 | NSMenu can't be fully styled: only font and color carry over |
+| `menu, menuitem` | ✅ | `window.popup > menu > menuitem > label (+ arrow.right)`, `menu > separator`, `menuitem:hover`; a style with such rules switches module menus from native to these |
 | `#<group-name> (group/<name>)` | ✅ |  |
 | `.expanded, .empty (groups)` | ✅ | `.drawer-leader` doesn't exist: with `hide-leader-when-expanded` the leader is hidden instead of wrapped |
 
@@ -173,7 +173,7 @@ Config name is what goes in `modules-left` etc.; the man page is `waybar-<page>(
 | `mango/window` | [mango-window](#mango-window) | ❌ | MangoWC is a Wayland compositor | use `niri/*` (makiwm), or noren's `aerospace/*` / `yabai/*` modules | 6 | 1 |
 | `mango/workspaces` | [mango-workspaces](#mango-workspaces) | ❌ | MangoWC is a Wayland compositor | use `niri/*` (makiwm), or noren's `aerospace/*` / `yabai/*` modules | 11 | 1 |
 | `memory` | [memory](#memory) | 🔁 | host_statistics64 + vm.swapusage |  | 23 | 1 |
-| (shared docs) | [menu](#menu) | 🔁 | `menu-file` GtkBuilder XML is parsed (menu/item/submenu subset) into an NSMenu |  | 0 | 0 |
+| (shared docs) | [menu](#menu) | 🔁 | `menu-file` GtkBuilder XML is parsed (menu/item/submenu subset); drawn with the style's `menu`/`menuitem` rules when it has some, else a native NSMenu |  | 0 | 0 |
 | `mpd` | [mpd](#mpd) | ✅ | MPD's protocol over TCP or a Unix socket with `idle` push; `{elapsedTime}`/`{totalTime}` are durations (`{elapsedTime:%M:%S}`) |  | 40 | 5 |
 | `mpris` | [mpris](#mpris) | 🔁 | macOS Now Playing (any app, browsers too) through noren's MediaRemote adapter in /usr/bin/perl; `"backend": "applescript"` polls Music/Spotify instead; `{player}` is the app name lower-cased |  | 31 | 3 |
 | `network` | [network](#network) | 🔁 | SystemConfiguration + CoreWLAN + getifaddrs; `{essid}` needs Location (sensors.md) |  | 34 | 6 |
@@ -1154,7 +1154,7 @@ CSS: `#memory` (✅)
 
 ### menu
 
-**🔁** `menu-file` GtkBuilder XML is parsed (menu/item/submenu subset) into an NSMenu
+**🔁** `menu-file` GtkBuilder XML is parsed (menu/item/submenu subset); drawn with the style's `menu`/`menuitem` rules when it has some, else a native NSMenu
 
 ### mpd
 
@@ -2092,6 +2092,7 @@ CSS: `#wwan` (❌)
 | pulseaudio/wireplumber: `.no-volume` | devices without software volume (HDMI, some USB DACs) |
 | `noren audio …` | volume [+5%\|-5%\|40%], mute [toggle\|on\|off], source volume/mute, list, set-default &lt;device&gt; [--input], menu [--input]: CoreAudio directly, bar or not |
 | workspaces: `workspace-taskbar.show-label` | keep the workspace label next to the app icons |
+| `noren msg menu <module>` | opens a module's `menu-file` menu at the pointer, for a keybinding |
 | workspaces: `workspace-taskbar.hide-duplicates` | one icon per app, standing for its focused window, with every title in the tooltip (simple-bar's hideDuplicateAppsInSpaces) |
 | niri/window: `{row}`, `{max_row}`, `format-stacked`, `.stacked` | the window's place in its column; a column of several windows uses `format-stacked` and adds `.stacked` (simple-bar's stack index) |
 | clock/controlcenter actions | open Notification Center / Control Center (AXPress on system extras) |

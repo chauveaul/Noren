@@ -1,9 +1,11 @@
 //! The bar window (NORE-57..64): a borderless, non-activating `NSPanel` that never becomes key
-//! or main, joins every Space, and sits at the level its `layer`/`menubar` mode asks for.
+//! or main, joins every Space, and sits at the level its `layer`/`menubar` mode asks for. A
+//! styled menu (NORE-252) uses the same panel made keyable, to get the arrow keys without
+//! activating noren.
 //! Its content view is flipped (top-left origin, like the layout) and layer-backed, and turns
 //! pointer events into [`PointerEvent`]s for the app.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 
 use noren_core::geometry::Rect;
 use objc2::rc::Retained;
@@ -91,18 +93,38 @@ pub enum PointerEvent {
 
 pub type PointerHandler = Box<dyn Fn(PointerEvent)>;
 
+/// The keys a styled menu understands (NORE-252).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MenuKey {
+    Up,
+    Down,
+    Left,
+    Right,
+    /// Return, Enter or Space.
+    Activate,
+    Escape,
+}
+
+pub type KeyHandler = Box<dyn Fn(MenuKey)>;
+
+pub struct PanelIvars {
+    keyable: Cell<bool>,
+}
+
 define_class!(
     // SAFETY: NSPanel has no subclassing requirements; BarPanel doesn't implement Drop.
     #[unsafe(super(NSPanel, NSWindow, NSResponder, NSObject))]
     #[thread_kind = MainThreadOnly]
     #[name = "NorenBarPanel"]
+    #[ivars = PanelIvars]
     pub struct BarPanel;
 
     impl BarPanel {
-        /// The bar never takes keyboard focus away from the app you're using (NORE-64).
+        /// The bar never takes keyboard focus away from the app you're using (NORE-64); only
+        /// an open styled menu does, as a non-activating panel (the app stays in front).
         #[unsafe(method(canBecomeKeyWindow))]
         fn can_become_key(&self) -> bool {
-            false
+            self.ivars().keyable.get()
         }
 
         #[unsafe(method(canBecomeMainWindow))]
@@ -114,6 +136,7 @@ define_class!(
 
 pub struct ViewIvars {
     handler: RefCell<Option<PointerHandler>>,
+    keys: RefCell<Option<KeyHandler>>,
 }
 
 define_class!(
@@ -134,6 +157,34 @@ define_class!(
         #[unsafe(method(acceptsFirstMouse:))]
         fn accepts_first_mouse(&self, _event: Option<&NSEvent>) -> bool {
             true
+        }
+
+        /// Only a view with a key handler (a styled menu) takes key events.
+        #[unsafe(method(acceptsFirstResponder))]
+        fn accepts_first_responder(&self) -> bool {
+            self.ivars().keys.borrow().is_some()
+        }
+
+        #[unsafe(method(keyDown:))]
+        fn key_down(&self, event: &NSEvent) {
+            // Virtual key codes (Carbon's kVK_*): they don't depend on the keyboard layout.
+            let key = match event.keyCode() {
+                126 => Some(MenuKey::Up),
+                125 => Some(MenuKey::Down),
+                123 => Some(MenuKey::Left),
+                124 => Some(MenuKey::Right),
+                36 | 76 | 49 => Some(MenuKey::Activate),
+                53 => Some(MenuKey::Escape),
+                _ => None,
+            };
+            let h = self.ivars().keys.borrow_mut().take();
+            if let (Some(h), Some(k)) = (&h, key) {
+                h(k);
+            }
+            let mut slot = self.ivars().keys.borrow_mut();
+            if slot.is_none() {
+                *slot = h;
+            }
         }
 
         #[unsafe(method(updateTrackingAreas))]
@@ -226,6 +277,7 @@ impl BarView {
     fn new(mtm: MainThreadMarker, size: NSSize) -> Retained<BarView> {
         let this = Self::alloc(mtm).set_ivars(ViewIvars {
             handler: RefCell::new(None),
+            keys: RefCell::new(None),
         });
         // SAFETY: NSView's designated initializer.
         let view: Retained<BarView> =
@@ -318,9 +370,12 @@ impl BarWindow {
         let c = frame.to_cocoa(primary_height);
         let rect = NSRect::new(NSPoint::new(c.x, c.y), NSSize::new(c.w, c.h));
         let style = NSWindowStyleMask::Borderless | NSWindowStyleMask::NonactivatingPanel;
+        let this = BarPanel::alloc(mtm).set_ivars(PanelIvars {
+            keyable: Cell::new(false),
+        });
         // SAFETY: NSPanel's designated initializer, inherited by BarPanel.
         let panel: Retained<BarPanel> = unsafe {
-            msg_send![BarPanel::alloc(mtm), initWithContentRect: rect, styleMask: style, backing: NSBackingStoreType::Buffered, defer: false]
+            msg_send![super(this), initWithContentRect: rect, styleMask: style, backing: NSBackingStoreType::Buffered, defer: false]
         };
         panel.setOpaque(false);
         panel.setBackgroundColor(Some(&NSColor::clearColor()));
@@ -409,6 +464,15 @@ impl BarWindow {
         *self.view.ivars().handler.borrow_mut() = h;
     }
 
+    /// Makes the panel take the keyboard (a styled menu, NORE-252): arrow keys, Return and
+    /// Escape go to `h` while it's key. noren isn't activated, so the app in front stays so.
+    pub fn take_keys(&self, h: KeyHandler) {
+        *self.view.ivars().keys.borrow_mut() = Some(h);
+        self.panel.ivars().keyable.set(true);
+        self.panel.makeKeyWindow();
+        self.panel.makeFirstResponder(Some(&self.view));
+    }
+
     pub fn show(&self) {
         self.panel.orderFrontRegardless();
     }
@@ -474,6 +538,7 @@ impl BarWindow {
 impl Drop for BarWindow {
     fn drop(&mut self) {
         self.view.ivars().handler.borrow_mut().take();
+        self.view.ivars().keys.borrow_mut().take();
         self.panel.orderOut(None);
         self.panel.close();
     }

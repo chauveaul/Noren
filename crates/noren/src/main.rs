@@ -13,6 +13,7 @@ mod logging;
 mod login;
 mod man;
 mod msg;
+mod popover;
 mod tooltip;
 
 use anyhow::Result;

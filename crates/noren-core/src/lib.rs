@@ -8,6 +8,7 @@ pub mod bar;
 pub mod geometry;
 pub mod i18n;
 pub mod layout;
+pub mod menu;
 pub mod module;
 pub mod output;
 pub mod permissions;

@@ -13,7 +13,7 @@ pub const SOCKET_ENV: &str = "NOREN_SOCKET";
 
 /// The protocol version, bumped when a request or response gains a field or variant (the
 /// protocol only grows: old clients keep working). `noren msg protocol` prints it.
-pub const PROTOCOL_VERSION: u32 = 2;
+pub const PROTOCOL_VERSION: u32 = 3;
 
 /// A request sent by `noren msg` (or any client) to the running bar.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -58,6 +58,12 @@ pub enum Request {
     },
     /// Run a module's internal action (the `actions` map's values, e.g. `mode`).
     Action { module: String, action: String },
+    /// Open a module's `menu-file` menu at the pointer, as its `menu` click would (protocol 3).
+    Menu {
+        module: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        bar: Option<String>,
+    },
     /// The running modules.
     List,
     /// Bars and modules with their current output.
@@ -253,6 +259,10 @@ mod tests {
             Request::Inspect {
                 bar: None,
                 selectors: true,
+            },
+            Request::Menu {
+                module: "custom/power".into(),
+                bar: None,
             },
             Request::Subscribe,
         ];

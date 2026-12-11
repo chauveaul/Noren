@@ -215,6 +215,13 @@ pub enum MsgRequest {
         module: String,
         action: String,
     },
+    /// Open a module's menu (`menu-file`) at the pointer, as its `menu` click would; for a
+    /// keybinding: `noren msg menu custom/power`.
+    Menu {
+        module: String,
+        #[arg(long)]
+        bar: Option<String>,
+    },
     /// List running modules and what they show.
     List,
     /// Print bars and modules as JSON.

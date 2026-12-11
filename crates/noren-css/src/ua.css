@@ -40,8 +40,43 @@ tooltip label {
   color: #ffffff;
 }
 
+/* GTK menus, which noren draws itself when the style has `menu`/`menuitem` rules (NORE-252):
+   `window.popup > menu > menuitem > label [+ arrow]`, `menu > separator`. After Adwaita. */
+/* The popup window is transparent around the menu's rounded corners, as GTK's is with a
+   compositor. */
+window.popup {
+  background-color: transparent;
+}
+
 menu {
   padding: 4px 0;
+  background-color: @theme_base_color;
+  color: @theme_fg_color;
+  border: 1px solid alpha(@theme_fg_color, 0.15);
+  border-radius: 5px;
+}
+
+menuitem {
+  min-height: 16px;
+  min-width: 40px;
+  padding: 4px 6px;
+}
+
+menuitem:hover {
+  color: @theme_selected_fg_color;
+  background-color: @theme_selected_bg_color;
+}
+
+menuitem arrow {
+  min-height: 16px;
+  min-width: 16px;
+  margin-left: 10px;
+}
+
+menu > separator {
+  min-height: 1px;
+  margin: 3px 0;
+  background-color: alpha(@theme_fg_color, 0.1);
 }
 
 /* Sliders (pulseaudio/slider, backlight/slider), after Adwaita's scale. */

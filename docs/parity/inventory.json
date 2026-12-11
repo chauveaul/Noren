@@ -6504,7 +6504,7 @@
   },
   "menu": {
    "status": "🔁",
-   "backend": "`menu-file` GtkBuilder XML is parsed (menu/item/submenu subset) into an NSMenu",
+   "backend": "`menu-file` GtkBuilder XML is parsed (menu/item/submenu subset); drawn with the style's `menu`/`menuitem` rules when it has some, else a native NSMenu",
    "alternative": "",
    "options": [],
    "replacements": [],
@@ -12957,7 +12957,7 @@
   {
    "item": "GTK menus (`menu-file`)",
    "status": "🔁",
-   "note": "NSMenu built from the GtkBuilder XML subset"
+   "note": "the GtkBuilder XML subset, drawn by noren as GTK's nodes when the style styles menus (keyboard: ↑ ↓ → ← Return Esc), else a native NSMenu"
   },
   {
    "item": "Cursor shapes (`cursor` option)",
@@ -13068,8 +13068,8 @@
   },
   {
    "item": "menu, menuitem",
-   "status": "🔁",
-   "note": "NSMenu can't be fully styled: only font and color carry over"
+   "status": "✅",
+   "note": "`window.popup > menu > menuitem > label (+ arrow.right)`, `menu > separator`, `menuitem:hover`; a style with such rules switches module menus from native to these"
   },
   {
    "item": "#<group-name> (group/<name>)",
@@ -13199,6 +13199,11 @@
    "note": "keep the workspace label next to the app icons"
   },
   {
+   "item": "`noren msg menu <module>`",
+   "status": "➕",
+   "note": "opens a module's `menu-file` menu at the pointer, for a keybinding"
+  },
+  {
    "item": "workspaces: `workspace-taskbar.hide-duplicates`",
    "status": "➕",
    "note": "one icon per app, standing for its focused window, with every title in the tooltip (simple-bar's hideDuplicateAppsInSpaces)"
@@ -13305,9 +13310,9 @@
   }
  ],
  "counts": {
-  "✅": 813,
-  "🔁": 356,
-  "➕": 56,
+  "✅": 814,
+  "🔁": 355,
+  "➕": 57,
   "❌": 609
  }
 }

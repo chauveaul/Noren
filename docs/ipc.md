@@ -3,7 +3,7 @@
 noren exposes a local control socket used by `noren msg` and external tools (window manager hooks,
 shell scripts, keybindings). See [ADR-005](adr/005-ipc.md) for the design rationale.
 
-- **Current protocol version:** `2` (`noren msg protocol`).
+- **Current protocol version:** `3` (`noren msg protocol`). 3 added `menu` and `inspect`'s `selectors`.
 - **Compatibility:** additions only; older clients keep working.
 
 ## Transport and security
@@ -30,7 +30,7 @@ Every request receives a `Reply` line:
 {"err": "no bar matched \"top\""}
 ```
 
-Malformed JSON or unknown requests return `{"err": "malformed message: ... (protocol 2)"}`.
+Malformed JSON or unknown requests return `{"err": "malformed message: ... (protocol 3)"}`.
 
 ## Requests
 
@@ -40,7 +40,7 @@ string; struct variants serialize as a single-key object.
 | Request wire JSON | Reply `ok` payload | CLI (`noren msg …`) | Purpose |
 |---|---|---|---|
 | `"version"` | `{"version": "<semver>"}` | `version` | Running noren version |
-| `"protocol"` | `{"protocol": 2}` | `protocol` | Control protocol version |
+| `"protocol"` | `{"protocol": 3}` | `protocol` | Control protocol version |
 | `"reload"` | `"handled"` | `reload` | Reload config and style (same as `SIGUSR2`) |
 | `{"toggle": {"bar": "main"}}` | `"handled"` | `toggle [BAR]` | Toggle visibility (`bar` optional: all bars if omitted) |
 | `{"show": {}}` | `"handled"` | `show [BAR]` | Show one bar or all bars |
@@ -53,6 +53,7 @@ string; struct variants serialize as a single-key object.
 | `"list"` | `{"modules": [ModuleState, …]}` | `list` | List running modules and their current output |
 | `"state"` | `{"state": State}` | `state` | Full JSON snapshot of bars, modules, active config/style paths and any error |
 | `{"inspect": {"bar": "main"}}` | `{"tree": "<indented text>"}` | `inspect [--bar ID]` | Dump a bar's CSS node tree (ids, classes, pseudo-states, layout sizes) |
+| `{"menu": {"module": "custom/power"}}` | `"handled"` | `menu <MODULE> [--bar ID]` | Open a module's `menu-file` menu at the pointer, as its `menu` click would |
 | `{"inspect": {"selectors": true}}` | `{"tree": "<one line per selector>"}` | `inspect --selectors [--bar ID]` | Each selector in the style and how many nodes it matches (bar and tooltip): ✓ now, ~ only on hover or another pointer state, · none |
 | `"subscribe"` | `"subscribed"` then `Event` lines | `subscribe` | Stream live events until disconnected |
 | `{"debug": {"layout": true}}` | `"handled"` | `debug on\|off` | Outline every box (boxes cyan, leaves magenta) |
@@ -82,7 +83,7 @@ string; struct variants serialize as a single-key object.
 ```json
 {
   "version": "0.0.1",
-  "protocol": 2,
+  "protocol": 3,
   "config": "/Users/you/.config/noren/config.jsonc",
   "style": "/Users/you/.config/noren/style.css",
   "bars": [

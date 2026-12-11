@@ -1017,6 +1017,27 @@ impl App {
                 }
                 ok
             }
+            Request::Menu { module, bar } => {
+                let found = self.bars.iter().enumerate().find_map(|(i, b)| {
+                    if bar.as_deref().is_some_and(|id| b.id != id) {
+                        return None;
+                    }
+                    b.model
+                        .modules
+                        .iter()
+                        .any(|m| m.name == module)
+                        .then(|| b.config.get(&module).cloned().map(|c| (i, c)))
+                        .flatten()
+                });
+                match found {
+                    Some((i, c)) if c.get("menu-file").is_some() => {
+                        self.open_menu(i, &module, &c);
+                        ok
+                    }
+                    Some(_) => Reply::Err(format!("{module} has no menu-file")),
+                    None => Reply::Err(format!("no module {module:?} on a bar")),
+                }
+            }
             Request::List => Reply::Ok(Response::Modules(
                 self.module_states().into_iter().map(|(_, m)| m).collect(),
             )),
@@ -1166,6 +1187,11 @@ impl App {
             b.display.frame,
             b.display.scale,
         ))
+    }
+
+    /// The user's style sheet.
+    pub fn user_sheet(&self) -> &noren_css::Stylesheet {
+        self.styler.user_sheet()
     }
 
     /// Lends the styler and text engine (the tooltip styles and draws with them).
@@ -1861,6 +1887,19 @@ impl App {
     /// Runs what the config says for `event` on module slot `slot` of bar `i`: its command
     /// (NORE-240), an internal action from its `actions` map (NORE-241), and tells the module.
     fn dispatch(&mut self, i: usize, slot: usize, event: &str) {
+        // `menu` (NORE-250): this event opens the module's menu.
+        let menu = {
+            let bar = &self.bars[i];
+            let name = &bar.model.modules[slot].name;
+            bar.config
+                .get(name)
+                .filter(|c| c.get("menu").and_then(Value::as_str) == Some(event))
+                .cloned()
+                .map(|c| (name.clone(), c))
+        };
+        if let Some((name, c)) = menu {
+            self.open_menu(i, &name, &c);
+        }
         let bar = &self.bars[i];
         let name = bar.model.modules[slot].name.clone();
         let actions_only = noren_core::bar::clicks_are_actions(&bar.model.modules[slot].kind);
@@ -1876,11 +1915,6 @@ impl App {
             let _g = _rt.enter();
             noren_modules::exec::spawn_detached(cmd, &[]);
             ran = true;
-        }
-        if cfg.and_then(|c| c.get("menu")).and_then(Value::as_str) == Some(event) {
-            if let Some(c) = cfg {
-                self.open_menu(&name, c);
-            }
         }
         let action = cfg
             .and_then(|c| c.get("actions"))
@@ -1910,9 +1944,10 @@ impl App {
         );
     }
 
-    /// waybar's module menu (NORE-250): `menu-file` (GtkBuilder XML) as a native menu at the
-    /// pointer; the picked item's `menu-actions` command runs.
-    fn open_menu(&self, module: &str, cfg: &Value) {
+    /// waybar's module menu (NORE-250): `menu-file` (GtkBuilder XML) at the pointer; the picked
+    /// item's `menu-actions` command runs. Drawn with the style's `menu`/`menuitem` rules when
+    /// it has some (NORE-252), else a native menu.
+    fn open_menu(&mut self, bar: usize, module: &str, cfg: &Value) {
         let Some(file) = cfg.get("menu-file").and_then(Value::as_str) else {
             tracing::warn!(module, "`menu` is set but `menu-file` isn't");
             return;
@@ -1933,6 +1968,17 @@ impl App {
                 return;
             }
         };
+        if crate::popover::wanted(self) {
+            let actions = cfg.get("menu-actions").cloned().unwrap_or(Value::Null);
+            let (display, scale) = match self.bars.get(bar) {
+                Some(b) => (b.display.frame, b.display.scale),
+                None => return,
+            };
+            let rt = self.host.handle();
+            crate::tooltip::hide(self);
+            crate::popover::open(self, tree, actions, display, scale, rt);
+            return;
+        }
         let mut ids: Vec<String> = vec![];
         fn convert(
             items: &[noren_config::menu::MenuItem],
