@@ -674,6 +674,12 @@ fn one_font(
     }
 }
 
+/// Whether a CSS `font-family` name resolves to a font: an installed family, or a generic
+/// name (`monospace`, `system-ui`, …) that always does (`noren doctor`, NORE-427).
+pub fn font_installed(mtm: MainThreadMarker, family: &str) -> bool {
+    one_font(mtm, family, 13.0, 400, false).is_some()
+}
+
 /// The CSS `font-family` list → the first installed family, with the others as a cascade list
 /// so glyphs missing from it (Nerd Font icons, CJK) come from the next family before the
 /// system fallback.

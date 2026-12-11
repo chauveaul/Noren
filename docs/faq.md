@@ -49,7 +49,7 @@ Under 1% CPU and 20–30 MB with a full config; it sleeps while the screen is lo
 ## Something's wrong: where do I look?
 
 ```sh
-noren doctor                                  # config, permissions, displays, last crash
+noren doctor                                  # config, fonts, permissions, displays, last crash
 tail -f ~/Library/Logs/noren/noren.log        # the log (NOREN_LOG=debug for more)
 ls ~/Library/Logs/noren/crash-*.txt           # crash reports
 noren msg state                               # what the running bar thinks

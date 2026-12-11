@@ -8,4 +8,4 @@ pub mod renderer;
 pub mod text;
 
 pub use renderer::Renderer;
-pub use text::{Label, Measurer, TextEngine};
+pub use text::{font_installed, Label, Measurer, TextEngine};

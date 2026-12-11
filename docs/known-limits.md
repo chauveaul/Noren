@@ -155,9 +155,12 @@ The port merges the NixOS waybar look with simple-bar's features.
   goes for swapping the pulseaudio `on-click-right` osascript for `noren audio mute toggle`.
 - The Wi-Fi label reads "Wi-Fi" (`essid-fallback`) until Location Services is on and
   `Noren.app` (`scripts/bundle.sh --install`) is allowed to use it.
-- The islands match simple-bar's floating bar: 5px from the top, 34px tall.
-- The style asks for JetBrainsMono Nerd Font and falls back to Hack Nerd Font, which is what
-  this Mac has. Install the original with `brew install --cask font-jetbrains-mono-nerd-font`.
+- The islands float 8px from the top and are 38px tall. makiwm keeps windows 8px below them:
+  noren reserves the bar's 46pt (NORE-432) and `struts { top -8 }` in makiwm's config takes
+  back 8 of its 16pt gap.
+- The style asks for JetBrainsMono Nerd Font (installed with
+  `brew install --cask font-jetbrains-mono-nerd-font`), falling back to Hack Nerd Font.
+  `noren doctor` says when a font in the style is missing.
 - CPU and memory are left out on purpose: neither the NixOS screenshot nor simple-bar showed
   them.
 

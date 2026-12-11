@@ -178,6 +178,26 @@ impl Stylesheet {
         sheet
     }
 
+    /// Every distinct `font-family` list (from `font-family` and `font`), in source order, for
+    /// `noren doctor`'s font check (NORE-427).
+    pub fn font_families(&self) -> Vec<Vec<String>> {
+        let mut out: Vec<Vec<String>> = vec![];
+        let decls = self.rules.iter().flat_map(|r| &r.declarations).chain(
+            self.keyframes
+                .values()
+                .flatten()
+                .flat_map(|k| &k.declarations),
+        );
+        for d in decls {
+            if let (Prop::FontFamily, DeclValue::Value(Value::Families(f))) = (&d.prop, &d.value) {
+                if !out.contains(f) {
+                    out.push(f.clone());
+                }
+            }
+        }
+        out
+    }
+
     /// Diagnostics at or above a severity.
     pub fn diagnostics_at_least(&self, s: Severity) -> impl Iterator<Item = &Diagnostic> {
         self.diagnostics.iter().filter(move |d| d.severity >= s)
@@ -764,6 +784,26 @@ pub fn declared_props(rule: &Rule) -> Vec<Prop> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn font_families_are_listed_once() {
+        let sheet = super::Stylesheet::parse(
+            "* { font-family: \"JetBrainsMono Nerd Font\", monospace; }\n\
+             #clock { font: bold 12px \"SF Pro\"; }\n\
+             @media (prefers-color-scheme: light) { * { font-family: \"JetBrainsMono Nerd Font\", monospace } }",
+            None,
+        );
+        assert_eq!(
+            sheet.font_families(),
+            vec![
+                vec![
+                    "JetBrainsMono Nerd Font".to_string(),
+                    "monospace".to_string()
+                ],
+                vec!["SF Pro".to_string()],
+            ]
+        );
+    }
+
     #[test]
     fn accessibility_media_queries() {
         let sheet = Stylesheet::parse(

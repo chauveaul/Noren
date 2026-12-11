@@ -555,6 +555,26 @@ pub fn doctor(cli: &Cli) -> Result<i32> {
         }
     }
 
+    // NORE-427: the fonts the style asks for.
+    if let Some(mtm) = noren_macos::MainThreadMarker::new() {
+        let mut lists: Vec<Vec<String>> = vec![];
+        for dark in [false, true] {
+            let sheet =
+                crate::config::load_style(sources.style_path(config.as_deref(), dark).as_deref());
+            for l in sheet.font_families() {
+                if !lists.contains(&l) {
+                    lists.push(l);
+                }
+            }
+        }
+        for line in font_report(&lists, &|f| noren_render::font_installed(mtm, f)) {
+            match line.strip_prefix("✗ ") {
+                Some(rest) => check(false, rest.to_string()),
+                None => println!("{line}"),
+            }
+        }
+    }
+
     let socket = noren_ipc::default_socket_path();
     match running_version(&socket) {
         Some(v) => check(true, format!("running: {v} on {}", socket.display())),
@@ -635,6 +655,48 @@ pub fn doctor(cli: &Cli) -> Result<i32> {
     })
 }
 
+/// `noren doctor`'s font lines for the style's `font-family` lists: ✓ when each list's first
+/// font is installed, ! when a later one stands in, ✗ when none is (the system font is used, and
+/// Nerd Font icons become boxes).
+fn font_report(lists: &[Vec<String>], installed: &dyn Fn(&str) -> bool) -> Vec<String> {
+    let hint = |f: &str| {
+        if f.to_ascii_lowercase().contains("nerd font") {
+            " (Nerd Fonts install with Homebrew: `brew search --cask nerd-font`)"
+        } else {
+            ""
+        }
+    };
+    let mut ok: Vec<&str> = vec![];
+    let mut lines = vec![];
+    for list in lists.iter().filter(|l| !l.is_empty()) {
+        let first = list[0].as_str();
+        if installed(first) {
+            if !ok.contains(&first) {
+                ok.push(first);
+            }
+            continue;
+        }
+        match list[1..].iter().find(|f| installed(f)) {
+            Some(f) => lines.push(format!(
+                "! font \"{first}\" isn't installed; using \"{f}\"{}",
+                hint(first)
+            )),
+            None => lines.push(format!(
+                "✗ none of the fonts {} is installed; text uses the system font{}",
+                list.iter()
+                    .map(|f| format!("\"{f}\""))
+                    .collect::<Vec<_>>()
+                    .join(", "),
+                hint(first)
+            )),
+        }
+    }
+    if !ok.is_empty() {
+        lines.insert(0, format!("✓ fonts: {}", ok.join(", ")));
+    }
+    lines
+}
+
 /// Asks a running bar for its version.
 fn running_version(socket: &Path) -> Option<String> {
     let mut s = std::os::unix::net::UnixStream::connect(socket).ok()?;
@@ -652,4 +714,36 @@ fn running_version(socket: &Path) -> Option<String> {
 pub fn completions(shell: clap_complete::Shell) {
     let mut cmd = <Cli as clap::CommandFactory>::command();
     clap_complete::generate(shell, &mut cmd, "noren", &mut std::io::stdout());
+}
+
+#[cfg(test)]
+mod tests {
+    use super::font_report;
+
+    fn l(v: &[&str]) -> Vec<String> {
+        v.iter().map(|s| s.to_string()).collect()
+    }
+
+    #[test]
+    fn font_report_lines() {
+        let have = |f: &str| matches!(f, "Hack Nerd Font" | "monospace" | "SF Pro");
+        let lines = font_report(
+            &[
+                l(&["JetBrainsMono Nerd Font", "Hack Nerd Font", "monospace"]),
+                l(&["SF Pro"]),
+                l(&["Iosevka", "Fira Code"]),
+                l(&[]),
+            ],
+            &have,
+        );
+        assert_eq!(
+            lines,
+            [
+                "✓ fonts: SF Pro",
+                "! font \"JetBrainsMono Nerd Font\" isn't installed; using \"Hack Nerd Font\" (Nerd Fonts install with Homebrew: `brew search --cask nerd-font`)",
+                "✗ none of the fonts \"Iosevka\", \"Fira Code\" is installed; text uses the system font",
+            ]
+        );
+        assert!(font_report(&[l(&["monospace"])], &have) == ["✓ fonts: monospace"]);
+    }
 }
