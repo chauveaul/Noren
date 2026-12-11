@@ -16,7 +16,7 @@ The cask installs `Noren.app` and links the `noren` command. Other ways:
 - **From source:** `cargo xtask bundle --install` builds `~/Applications/Noren.app`
   (Rust 1.88+ and Xcode's command-line tools).
 
-noren runs on macOS 13 or later (CI tests 14, 15 and 26), Apple Silicon and Intel.
+noren runs on macOS 13 or later (CI tests 15 and 26), Apple Silicon and Intel.
 
 ## Keep your permissions across updates
 

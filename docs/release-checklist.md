@@ -11,7 +11,7 @@ tracking task and tick it off.
 
 ## Gates
 
-- [ ] CI is green on `main`: macOS 14, 15 and 26, clippy, MSRV, coverage, corpus, machete,
+- [ ] CI is green on `main`: macOS 15 and 26, clippy, MSRV, coverage, corpus, machete,
       deny, audit, commit keys, generated docs.
 - [ ] `cargo test --release -p noren-core --test perf -- --ignored` (performance budgets).
 - [ ] `cargo test -p noren --test golden -- --ignored` (golden images).

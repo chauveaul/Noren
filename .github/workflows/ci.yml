@@ -36,7 +36,8 @@ jobs:
       - name: Clippy (no module features)
         run: cargo clippy -p noren --no-default-features -- -D warnings
 
-  # NORE-477: every supported macOS the runners offer. Behaviour that differs by version
+  # NORE-477: every macOS the runners offer (GitHub retired macos-14 in 2026; macOS 13 and 14
+  # are still supported by the app, checked by hand). Behaviour that differs by version
   # (menu-bar extras, Location, audio taps) is behind runtime checks; this proves it builds and
   # the platform-free and fake-provider tests pass on each.
   test:
@@ -44,7 +45,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-14, macos-15, macos-26]
+        os: [macos-15, macos-26]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
