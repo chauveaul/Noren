@@ -29,6 +29,8 @@ window#waybar.top
             · background_color: #64727d
             · padding: Sides { top: 0.0, right: 5.0, bottom: 0.0, left: 5.0 }
             · border_color: [#ffffff, #ffffff, #ffffff, #ffffff]
+            · min_width: 16.0
+            · min_height: 24.0
             · box_shadow: [ComputedShadow { inset: true, x: 0.0, y: -3.0, blur: 0.0, spread: 0.0, color: #ffffff }]
             label
               · color: #ffffff
@@ -39,6 +41,8 @@ window#waybar.top
             · background_color: #00000033
             · padding: Sides { top: 0.0, right: 5.0, bottom: 0.0, left: 5.0 }
             · border_color: [#ffffff, #ffffff, #ffffff, #ffffff]
+            · min_width: 16.0
+            · min_height: 24.0
             · box_shadow: [ComputedShadow { inset: true, x: 0.0, y: -3.0, blur: 0.0, spread: 0.0, color: #ffffff }]
             label
               · color: #ffffff
@@ -49,6 +53,8 @@ window#waybar.top
             · background_color: #eb4d4b
             · padding: Sides { top: 0.0, right: 5.0, bottom: 0.0, left: 5.0 }
             · border_color: [#ffffff, #ffffff, #ffffff, #ffffff]
+            · min_width: 16.0
+            · min_height: 24.0
             · box_shadow: [ComputedShadow { inset: true, x: 0.0, y: -3.0, blur: 0.0, spread: 0.0, color: #00000000 }]
             label
               · color: #ffffff

@@ -27,7 +27,7 @@ fn rendering(p: Prop) -> &'static str {
         BorderTopStyle | BorderRightStyle | BorderBottomStyle | BorderLeftStyle => "solid; dashed/dotted via `lineDashPattern`; double/groove/ridge/inset/outset approximated",
         BorderTopColor | BorderRightColor | BorderBottomColor | BorderLeftColor => "border layer stroke color",
         BorderTopLeftRadius | BorderTopRightRadius | BorderBottomRightRadius | BorderBottomLeftRadius => "`cornerRadius` + `maskedCorners`; elliptical or unequal radii use a path mask",
-        MinWidth | MinHeight => "taffy `min_size`",
+        MinWidth | MinHeight => "taffy `min_size`, on the content box as in GTK (padding and border add to it)",
         BoxShadow => "outer: `shadowPath` layer; inset: masked inner shadow layer; spread grows the path",
         OutlineWidth | OutlineStyle | OutlineColor | OutlineOffset => "extra border layer outside the box (doesn't affect layout)",
         TransitionProperty | TransitionDuration | TransitionTimingFunction | TransitionDelay => "CABasicAnimation on the mapped layer key paths",

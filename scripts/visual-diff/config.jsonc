@@ -1,0 +1,46 @@
+// The bar for scripts/visual-diff/run.sh: the reference capture's modules with its fixed text
+// (40%, wired, 16:06; workspaces and "zsh" come from fake_niri.py). No tray: it would show this
+// Mac's menu-bar apps.
+{
+ "layer": "bottom",
+ "position": "top",
+ "height": 34,
+ "width": 1448,
+ "spacing": 0,
+ "notch": "ignore",
+ "menubar": "overlay",
+ "modules-left": [
+  "niri/workspaces"
+ ],
+ "modules-center": [
+  "niri/window"
+ ],
+ "modules-right": [
+  "pulseaudio",
+  "network",
+  "clock"
+ ],
+ "niri/workspaces": {
+  "format": "{index}"
+ },
+ "niri/window": {
+  "format": "{title}",
+  "max-length": 60
+ },
+ "pulseaudio": {
+  "format": "󰖀  40%",
+  "format-muted": "󰖀  40%",
+  "format-bluetooth": "󰖀  40%"
+ },
+ "network": {
+  "format-wifi": "󰈀  wired",
+  "format-ethernet": "󰈀  wired",
+  "format-disconnected": "󰈀  wired",
+  "format-linked": "󰈀  wired",
+  "format": "󰈀  wired"
+ },
+ "clock": {
+  "format": "16:06",
+  "interval": 3600
+ }
+}

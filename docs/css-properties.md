@@ -50,8 +50,8 @@ What noren does with each property in a waybar `style.css`. Units: `px` = macOS 
 | `border-top-right-radius` |  | `cornerRadius` + `maskedCorners`; elliptical or unequal radii use a path mask |
 | `border-bottom-right-radius` |  | `cornerRadius` + `maskedCorners`; elliptical or unequal radii use a path mask |
 | `border-bottom-left-radius` |  | `cornerRadius` + `maskedCorners`; elliptical or unequal radii use a path mask |
-| `min-width` |  | taffy `min_size` |
-| `min-height` |  | taffy `min_size` |
+| `min-width` |  | taffy `min_size`, on the content box as in GTK (padding and border add to it) |
+| `min-height` |  | taffy `min_size`, on the content box as in GTK (padding and border add to it) |
 | `box-shadow` |  | outer: `shadowPath` layer; inset: masked inner shadow layer; spread grows the path |
 | `outline-width` |  | extra border layer outside the box (doesn't affect layout) |
 | `outline-style` |  | extra border layer outside the box (doesn't affect layout) |

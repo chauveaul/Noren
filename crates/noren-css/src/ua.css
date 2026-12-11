@@ -8,9 +8,13 @@ window {
   font-size: 13px;
 }
 
-/* GTK buttons (workspaces, taskbar): Adwaita's flat button look. */
+/* GTK buttons (workspaces, taskbar): Adwaita's flat button look, with its size floor
+   (gtk-3-24 _common.scss: min-height 24px, min-width 16px, padding 4px 9px). Configs that set
+   `* { min-height: 0 }` keep the 16px minimum width, as in waybar (NORE-426). */
 button {
-  padding: 4px 8px;
+  min-height: 24px;
+  min-width: 16px;
+  padding: 4px 9px;
   border-radius: 5px;
   border: 1px solid transparent;
   background-color: transparent;

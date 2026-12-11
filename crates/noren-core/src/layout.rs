@@ -215,6 +215,15 @@ struct SectionTree {
     map: Vec<(taffy::NodeId, NodeId)>,
 }
 
+/// A GTK content-box minimum as a border-box one: no minimum stays none.
+fn content_min(min: f32, chrome: f32) -> f32 {
+    if min > 0.0 {
+        min + chrome
+    } else {
+        0.0
+    }
+}
+
 fn taffy_style(i: &Inputs, n: NodeId) -> Style {
     let s = i.style(n);
     let p = i.props(n);
@@ -239,9 +248,18 @@ fn taffy_style(i: &Inputs, n: NodeId) -> Style {
             top: lp(s.border_width.top),
             bottom: lp(s.border_width.bottom),
         },
+        // GTK's min-width/min-height size the content box, padding and border come on top
+        // (Adwaita's `button { min-width: 16px; padding: 4px 9px }` is 34px wide); taffy's
+        // minimums are border-box.
         min_size: Size {
-            width: LengthPercentageAuto::length(s.min_width),
-            height: LengthPercentageAuto::length(s.min_height),
+            width: lpa(content_min(
+                s.min_width,
+                s.padding.left + s.padding.right + s.border_width.left + s.border_width.right,
+            )),
+            height: lpa(content_min(
+                s.min_height,
+                s.padding.top + s.padding.bottom + s.border_width.top + s.border_width.bottom,
+            )),
         },
         flex_grow: if p.expand { 1.0 } else { 0.0 },
         // GTK never squeezes a child below its minimum, which for labels is the full text.
@@ -903,6 +921,29 @@ mod tests {
 
     const CSS: &str = "window { border: none; } .modules-left, .modules-right { margin: 0 10px; } \
                        .module { padding: 0 5px; } .modules-left > widget + widget { margin-left: 4px; }";
+
+    #[test]
+    fn min_sizes_are_content_box_as_in_gtk() {
+        // Adwaita's button: min-width 16 plus 9px padding each side is 34 wide, whatever the
+        // label (NORE-426). A wider label wins.
+        let b = bar(
+            "window { border: none; } .module { padding: 0 9px; min-width: 16px; min-height: 24px; } \
+             #clock { border: 1px solid; }",
+            &[("one", 8.0), ("wide", 40.0)],
+            &[("clock", 8.0)],
+            &[],
+        );
+        let l = b.run((1000.0, 30.0));
+        assert_eq!(b.x(&l, "one").1, 34.0);
+        assert_eq!(b.x(&l, "wide").1, 58.0);
+        assert_eq!(b.x(&l, "clock").1, 36.0, "the border adds too");
+        assert_eq!(l.rect(b.modules["one"]).unwrap().h, 30.0);
+        assert_eq!(
+            b.natural().1,
+            26.0,
+            "min-height 24 plus the clock's 1px borders"
+        );
+    }
 
     #[test]
     fn natural_size_and_fixed_center() {
