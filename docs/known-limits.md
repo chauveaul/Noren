@@ -10,7 +10,6 @@ this page is the short list of things you'd trip over while daily-driving the ba
 |---|---|---|
 | Group drawers ignore `always-visible-class`. | Children with that class stay inside the drawer. | Not scheduled. |
 | No `.drawer-leader` node. | With `hide-leader-when-expanded`, the leader is hidden directly instead of sliding out of a revealer. Selectors on `.drawer-leader` match nothing. | Not scheduled. |
-| Stage Manager hasn't been tried with the bar. | Turning it on rearranges every window, so it's a manual check; its strip is on the left edge, so no conflict is expected at the top. | M5 (NORE-98, manual). |
 | The Wi-Fi name needs Location. | A bare `noren` binary can't ask, so `{essid}` shows `essid-fallback` with `.essid-unavailable` and `.no-permission`. `Noren.app` asks once, as long as Location Services is on. Grants survive rebuilds and updates when the app is signed with the local certificate (`scripts/signing-cert.sh`; the cask re-signs with it). | Developer ID signing makes the certificate step unnecessary (NORE-491, needs an Apple Developer account). |
 | Releases aren't notarized. | Gatekeeper warns about the DMG; the Homebrew cask is unaffected. The pipeline is ready (`cargo xtask dist --notarize`, `.github/workflows/release.yml`) and runs once the Developer ID secrets exist. | NORE-491/492. |
 

@@ -11,7 +11,6 @@ What's planned after 1.0, roughly in order. Nothing here is promised; the
   local signing certificate becomes optional.
 - **Styled calendar popover.** The clock's calendar drawn with your CSS, like module menus
   already are when the style has `menu` rules.
-- **Stage Manager**, checked and adjusted.
 
 ## Later
 

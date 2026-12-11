@@ -30,7 +30,7 @@ are from a MacBook Pro 14" M4 on macOS 27.
 | Switching Spaces | One bar on every Space, no animation | `CanJoinAllSpaces \\| Stationary` | Spike NORE-30 |
 | Fullscreen app | Shown by default; hidden with `fullscreen: "hide"` | CGWindowList geometry, twice a second | Auto: `visibility::fullscreen_hides_when_asked`; manual with a YouTube video (verified) |
 | Mission Control | Bar stays drawn, appears in thumbnails | panel level + `FullScreenAuxiliary` | Spike NORE-30 |
-| Stage Manager | No overlap at the top (its strip is on the left) | n/a | **Manual, not yet run** (turning it on rearranges all windows) |
+| Stage Manager | No overlap at the top (its strip is on the left) | n/a | Manual, verified (NORE-98): the strip's windows start at y 154 and sit at level 19 under the bar's 24; the bar keeps its frame, and makiwm keeps the reserved space |
 
 ## Accessibility display settings (NORE-460)
 

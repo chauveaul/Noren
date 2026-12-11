@@ -74,9 +74,11 @@ under manual checks.
   Space thumbnail (`notch-mission-control-lvl*.png`), the same as the system menu bar.
 - **Spaces:** `canJoinAllSpaces | stationary` keeps one window on every Space, with no
   animation when switching. makiwm's virtual workspaces don't affect it.
-- **Stage Manager:** not exercised. Turning it on rearranges every window on the machine, which
-  makiwm then fights. Stage Manager's strip is on the left edge, so no conflict is expected at the
-  top. Listed under manual checks.
+- **Stage Manager:** checked later (NORE-98, macOS 27 with makiwm). The strip stays off-screen
+  while full-width windows cover the left edge and slides in when the pointer reaches it. Its
+  windows start at y 154 and sit at level 19, under the bar (level 24, 46 pt tall), so they never
+  meet. The bar's frame, the reserved space and makiwm's window sizes didn't change, and turning
+  it off put every window back.
 
 ## Scaling modes and external displays (NORE-31)
 
@@ -140,6 +142,6 @@ These need hands-on testing because automating them would rearrange the user's w
 1. Read the notch rect in `1512×982` (default) and `1147×745`, and in the `×1125` "below notch"
    mode (`spike-notch screens`).
 2. "In Full Screen Only" and "On Desktop Only" auto-hide settings, with levels 24 and 25.
-3. Stage Manager on: bar visibility and click-through over the strip.
+3. Stage Manager on: bar visibility and click-through over the strip. Done in NORE-98: no overlap.
 4. A notch-less external display: one full-width bar, the correct `notch-fallback-width`, and the
    bar moving when the display is unplugged.
