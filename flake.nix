@@ -11,7 +11,7 @@
   outputs = { self, nixpkgs }:
     let
       version = "1.0.0-rc.1";
-      hash = "sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
+      hash = "sha256-OEJ+Q2Jpkbi9FM/RrnvvIvq0m1t5q3t6ynIbga7x0Pk=";
       systems = [ "aarch64-darwin" "x86_64-darwin" ];
       forAll = f: nixpkgs.lib.genAttrs systems (system: f nixpkgs.legacyPackages.${system});
     in
