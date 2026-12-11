@@ -2,7 +2,9 @@
 //!
 //! The focused workspace's active window (with `separate-outputs`: this output's active
 //! workspace's): `box#window.module > [image, label]`, the label formatted with `{title}`,
-//! `{app_id}`, `{col}`, `{max_col}` and passed through `rewrite`. On `window#waybar` it sets
+//! `{app_id}`, `{col}`, `{max_col}` and passed through `rewrite`. noren adds `{row}` and
+//! `{max_row}`, the window's place in its column; a column holding more than one window uses
+//! `format-stacked` and adds `.stacked` (simple-bar's stack index). On `window#waybar` it sets
 //! `.empty` (no window), `.solo` (the only window on its workspace) and, when solo, the app id
 //! as a class (NORE-275).
 
@@ -98,6 +100,7 @@ fn render(cfg: &Config, label: &LabelState, state: &State, out: &OutputInfo) -> 
         .and_then(|w| w.active_window_id)
         .and_then(|id| state.windows.iter().find(|w| w.id == id));
     let mut bar_classes = vec![];
+    let mut stacked = false;
     let (text, tooltip, app) = match win {
         Some(w) => {
             let max_col = state
@@ -110,6 +113,19 @@ fn render(cfg: &Config, label: &LabelState, state: &State, out: &OutputInfo) -> 
             let title = sanitize(w.title.as_deref().unwrap_or_default());
             let app_id = w.app_id.clone().unwrap_or_default();
             let col = w.position().map(|p| p.0 as i64).unwrap_or(-1);
+            let row = w.position().map(|p| p.1 as i64).unwrap_or(-1);
+            let max_row = state
+                .windows
+                .iter()
+                .filter(|x| x.workspace_id == w.workspace_id)
+                .filter_map(|x| {
+                    x.position()
+                        .filter(|p| p.0 as i64 == col)
+                        .map(|p| p.1 as i64)
+                })
+                .max()
+                .unwrap_or(-1);
+            stacked = col >= 0 && max_row > 1;
             let solo = !state
                 .windows
                 .iter()
@@ -124,7 +140,9 @@ fn render(cfg: &Config, label: &LabelState, state: &State, out: &OutputInfo) -> 
                 .arg("title", title.clone())
                 .arg("app_id", sanitize(&app_id))
                 .arg("col", col)
-                .arg("max_col", max_col);
+                .arg("max_col", max_col)
+                .arg("row", row)
+                .arg("max_row", max_row);
             (Some(args), Some(title.clone()), Some(app_id))
         }
         None => {
@@ -134,7 +152,9 @@ fn render(cfg: &Config, label: &LabelState, state: &State, out: &OutputInfo) -> 
                     .arg("title", "")
                     .arg("app_id", "")
                     .arg("col", -1i64)
-                    .arg("max_col", -1i64);
+                    .arg("max_col", -1i64)
+                    .arg("row", -1i64)
+                    .arg("max_row", -1i64);
                 (Some(args), None, None)
             } else {
                 (None, None, None)
@@ -153,6 +173,7 @@ fn render(cfg: &Config, label: &LabelState, state: &State, out: &OutputInfo) -> 
         &cfg.label,
         Render {
             args,
+            status: stacked.then_some("stacked"),
             default_tooltip: tooltip,
             ..Default::default()
         },
@@ -164,6 +185,7 @@ fn render(cfg: &Config, label: &LabelState, state: &State, out: &OutputInfo) -> 
     Content {
         visible: !text.is_empty() || cfg.show_empty,
         tooltip: rendered.tooltip,
+        classes: rendered.classes,
         bar_classes,
         children: vec![
             Widget::image(icon.clone().unwrap_or_default(), cfg.icon_size).hidden(icon.is_none()),
@@ -239,5 +261,39 @@ mod tests {
         assert_eq!(c.bar_classes, ["solo", "com.apple.TextEdit"]);
         assert_eq!(c.children[1].text, "a &lt;b&gt;");
         assert!(c.children[0].hidden, "no icon unless `icon`");
+    }
+
+    #[test]
+    fn stacked_columns_use_format_stacked() {
+        let mut s = state();
+        s.apply(&json!({"WorkspaceActivated": {"id": 5, "focused": true}}));
+        for (id, row) in [(9, 1), (10, 2), (11, 3)] {
+            s.apply(
+                &json!({"WindowOpenedOrChanged": {"window": {"id": id, "title": format!("w{id}"),
+                "app_id": "com.apple.TextEdit", "workspace_id": 5, "is_focused": id == 10,
+                "layout": {"pos_in_scrolling_layout": [1, row]}}}}),
+            );
+        }
+        s.apply(
+            &json!({"WindowOpenedOrChanged": {"window": {"id": 12, "title": "w12",
+            "app_id": "com.apple.Safari", "workspace_id": 5, "is_focused": false,
+            "layout": {"pos_in_scrolling_layout": [2, 1]}}}}),
+        );
+        s.apply(
+            &json!({"WorkspaceActiveWindowChanged": {"workspace_id": 5, "active_window_id": 10}}),
+        );
+        let cfg = Config::from(&json!({
+            "format": "{title}", "format-stacked": "{title} {row}/{max_row}"
+        }));
+        let c = render(&cfg, &LabelState::default(), &s, &out());
+        assert_eq!(c.children[1].text, "w10 2/3");
+        assert!(c.classes.iter().any(|k| k == "stacked"), "{:?}", c.classes);
+        // A column of one: the plain format, no class.
+        s.apply(
+            &json!({"WorkspaceActiveWindowChanged": {"workspace_id": 5, "active_window_id": 12}}),
+        );
+        let c = render(&cfg, &LabelState::default(), &s, &out());
+        assert_eq!(c.children[1].text, "w12");
+        assert!(!c.classes.iter().any(|k| k == "stacked"));
     }
 }

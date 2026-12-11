@@ -6,7 +6,7 @@ Legend: ✅ same behavior · 🔁 macOS substitute · ➕ noren extension · ❌
 
 This matrix is the definition of done for 1.0: every ✅ and 🔁 row works, every ❌ row is documented.
 
-**1832 rows:** 813 ✅ · 356 🔁 · 54 ➕ · 609 ❌ (70 module pages, 1139 module options, 39 bar options).
+**1834 rows:** 813 ✅ · 356 🔁 · 56 ➕ · 609 ❌ (70 module pages, 1139 module options, 39 bar options).
 
 ## Bar options (waybar(5))
 
@@ -2092,6 +2092,8 @@ CSS: `#wwan` (❌)
 | pulseaudio/wireplumber: `.no-volume` | devices without software volume (HDMI, some USB DACs) |
 | `noren audio …` | volume [+5%\|-5%\|40%], mute [toggle\|on\|off], source volume/mute, list, set-default &lt;device&gt; [--input], menu [--input]: CoreAudio directly, bar or not |
 | workspaces: `workspace-taskbar.show-label` | keep the workspace label next to the app icons |
+| workspaces: `workspace-taskbar.hide-duplicates` | one icon per app, standing for its focused window, with every title in the tooltip (simple-bar's hideDuplicateAppsInSpaces) |
+| niri/window: `{row}`, `{max_row}`, `format-stacked`, `.stacked` | the window's place in its column; a column of several windows uses `format-stacked` and adds `.stacked` (simple-bar's stack index) |
 | clock/controlcenter actions | open Notification Center / Control Center (AXPress on system extras) |
 | module `aerospace/workspaces`, `aerospace/window`, `aerospace/mode` | AeroSpace through its CLI, rendered like `niri/*` (docs/window-managers.md) |
 | module `yabai/workspaces`, `yabai/window` | yabai's queries, rendered like `niri/*`; `noren yabai-signals` for instant updates |

@@ -44,6 +44,8 @@ enum Display {
 struct Taskbar {
     icon_size: f32,
     show_label: bool,
+    /// ➕ One icon per app (simple-bar's `hideDuplicateAppsInSpaces`).
+    hide_duplicates: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -75,6 +77,10 @@ impl From<&Value> for Config {
                 icon_size: t.get("icon-size").and_then(Value::as_f64).unwrap_or(16.0) as f32,
                 show_label: t
                     .get("show-label")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false),
+                hide_duplicates: t
+                    .get("hide-duplicates")
                     .and_then(Value::as_bool)
                     .unwrap_or(false),
             });
@@ -262,6 +268,38 @@ fn icon(cfg: &Config, ws: &Workspace, value: &str) -> String {
         .unwrap_or_else(|| value.to_string())
 }
 
+/// The taskbar's buttons: each window with its tooltip (its title, else its app id). With
+/// `hide_duplicates`, one per app id at its first window's place, standing for the app's focused
+/// window if it has one (so clicks go there and it carries `.focused`), with every title in the
+/// tooltip. Windows without an app id are never merged.
+fn taskbar_entries<'a>(wins: &[&'a Window], hide_duplicates: bool) -> Vec<(&'a Window, String)> {
+    let title = |w: &Window| w.title.clone().or(w.app_id.clone()).unwrap_or_default();
+    if !hide_duplicates {
+        return wins.iter().map(|w| (*w, title(w))).collect();
+    }
+    let mut out: Vec<(&'a Window, String)> = vec![];
+    let mut apps: Vec<&str> = vec![];
+    for w in wins {
+        let app = w.app_id.as_deref().filter(|a| !a.is_empty());
+        match app.and_then(|a| apps.iter().position(|x| *x == a)) {
+            Some(i) => {
+                let (rep, titles) = &mut out[i];
+                titles.push('\n');
+                titles.push_str(&title(w));
+                if w.is_focused {
+                    *rep = w;
+                }
+            }
+            None => {
+                out.push((*w, title(w)));
+                // Keep `apps` index-aligned with `out`.
+                apps.push(app.unwrap_or_default());
+            }
+        }
+    }
+    out
+}
+
 /// `{windows}`: each window through `window-rewrite`, joined by `format-window-separator`.
 fn windows_text(cfg: &Config, wins: &[&Window]) -> String {
     let reps: Vec<String> = wins
@@ -333,8 +371,7 @@ fn render(cfg: &Config, state: &State, out: &OutputInfo) -> Content {
             );
             if let Some(t) = &cfg.taskbar {
                 let mut bar = Widget::new("box");
-                for w in &wins {
-                    let title = w.title.clone().or(w.app_id.clone()).unwrap_or_default();
+                for (w, title) in taskbar_entries(&wins, t.hide_duplicates) {
                     let face = match w.app_id.as_deref().filter(|a| !a.is_empty()) {
                         Some(app) => Widget::image(format!("app:{app}"), t.icon_size),
                         None => Widget::label(fallback(&title), false),
@@ -463,6 +500,43 @@ mod tests {
         assert_eq!(render(&ignore, &s, &out()).children.len(), 1);
         let populated = Config::from(&json!({"display-condition": "only-populated"}));
         assert_eq!(render(&populated, &s, &out()).children.len(), 2);
+    }
+
+    #[test]
+    fn taskbar_hides_duplicate_apps() {
+        let w = |id: u64, app: Option<&str>, title: &str, focused: bool| Window {
+            id,
+            app_id: app.map(str::to_owned),
+            title: Some(title.into()),
+            is_focused: focused,
+            ..Default::default()
+        };
+        let wins = [
+            w(1, Some("kitty"), "a", false),
+            w(2, Some("safari"), "b", false),
+            w(3, Some("kitty"), "c", true),
+            w(4, None, "d", false),
+            w(5, None, "e", false),
+        ];
+        let refs: Vec<&Window> = wins.iter().collect();
+        assert_eq!(taskbar_entries(&refs, false).len(), 5);
+        let got: Vec<(u64, String)> = taskbar_entries(&refs, true)
+            .into_iter()
+            .map(|(w, t)| (w.id, t))
+            .collect();
+        // kitty keeps its first place but stands for the focused window 3.
+        assert_eq!(
+            got,
+            [
+                (3, "a\nc".to_string()),
+                (2, "b".to_string()),
+                (4, "d".to_string()),
+                (5, "e".to_string())
+            ]
+        );
+        let cfg =
+            Config::from(&json!({"workspace-taskbar": {"enable": true, "hide-duplicates": true}}));
+        assert!(cfg.taskbar.unwrap().hide_duplicates);
     }
 
     #[test]

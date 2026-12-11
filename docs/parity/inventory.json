@@ -13199,6 +13199,16 @@
    "note": "keep the workspace label next to the app icons"
   },
   {
+   "item": "workspaces: `workspace-taskbar.hide-duplicates`",
+   "status": "➕",
+   "note": "one icon per app, standing for its focused window, with every title in the tooltip (simple-bar's hideDuplicateAppsInSpaces)"
+  },
+  {
+   "item": "niri/window: `{row}`, `{max_row}`, `format-stacked`, `.stacked`",
+   "status": "➕",
+   "note": "the window's place in its column; a column of several windows uses `format-stacked` and adds `.stacked` (simple-bar's stack index)"
+  },
+  {
    "item": "clock/controlcenter actions",
    "status": "➕",
    "note": "open Notification Center / Control Center (AXPress on system extras)"
@@ -13297,7 +13307,7 @@
  "counts": {
   "✅": 813,
   "🔁": 356,
-  "➕": 54,
+  "➕": 56,
   "❌": 609
  }
 }

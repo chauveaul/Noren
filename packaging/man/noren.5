@@ -71,7 +71,7 @@ Option to start the bar hidden.
 Defines the timing of modifier key to reset the bar visibility. To reset the visibility of the bar with the press of the modifier key use *press*. Use *release* to reset the visibility upon the release of the modifier key and only if no other action happened while the key was pressed. This prevents hiding the bar when the modifier is used to switch a workspace, change binding mode, or start a keybinding. On macOS: `press` (default); `release` keeps the bar while the pointer is on it after ⌘ is released
 .TP
 \fBexclusive\fR (bool)
-Option to request an exclusive zone from the compositor. Disable this to allow drawing application windows underneath or on top of the bar. On macOS: no layer\-shell exclusive zone: overlay mode needs none; otherwise the makiwm handshake / yabai / AeroSpace recipes (docs/spikes/screen\-space.md)
+Option to request an exclusive zone from the compositor. Disable this to allow drawing application windows underneath or on top of the bar. On macOS: with makiwm ≥ 0.4.12, a dock\-mode bar reserves its strip over IPC (`SetExclusiveZone`), like a layer\-shell exclusive zone; yabai and AeroSpace need their own setting (docs/window\-managers.md)
 .TP
 \fBfixed\-center\fR (bool)
 Prefer fixed center position for the `modules\-center` block. The center block will stay in the middle of the bar whenever possible. It can still be pushed around if other blocks need more space. When false, the center block is centered in the space between the left and right block.
