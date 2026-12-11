@@ -151,7 +151,9 @@ this page is the short list of things you'd trip over while daily-driving the ba
 
 ## Lucas's config (`~/.config/noren`)
 
-The port merges the NixOS waybar look with simple-bar's features.
+The port merges the NixOS waybar look with simple-bar's features. It lives in
+chauveaul/dotfiles (`noren/`, linked to `~/.config/noren`), with the colors shared with waybar
+through `palette/mono.css`; its README maps simple-bar's widgets to noren modules.
 
 - Every module in it now has an implementation. The tray needs Accessibility and Screen
   Recording; `noren doctor` says which is missing.
