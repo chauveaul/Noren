@@ -3,6 +3,21 @@
 noren's releases, newest first. Generated with [git-cliff](https://git-cliff.org) from the commit
 history: every entry lists the NORE keys of the work it contains.
 
+## 1.0.0-rc.1 (2026-12-11)
+
+### M6 release candidate
+
+- App bundle: packaging/Info.plist, app icon (Noren.icns + layered Noren.icon for macOS 26), `cargo xtask bundle|dist|notarize|dr` with a universal binary (build.rs adapters per arch), zip and DMG, Developer ID signing and notarization ready behind secrets, stable designated requirement verified
+- Distribution: tag-triggered release workflow, tap bump (scripts/bump-cask.sh), git-cliff changelog with NORE-key commit checks, nix flake with a nix-darwin module, ADR-009 and `noren check-update`
+- Docs site: mdBook over docs/ deployed to GitHub Pages; getting started, styling, FAQ, migration and themes pages; generated config reference, 70 module pages, CLI reference and man pages (`noren man`, noren(5))
+- `noren migrate`: Linux waybar configs to macOS (compositor modules, commands, unavailable options, the notch), with --dry-run/--diff; corpus goes from 85% to 97% of module uses running
+- Themes: default style follows light/dark and accessibility settings; noren-mono, native, minimal, Catppuccin, Gruvbox, Nord and Tokyo Night via `noren theme`; gallery; NOREN_APPEARANCE
+- cpu_graph and custom-graph/<name> (line, bar, gauge), drawn as tinted SVGs
+- Community: README with hero GIF, CONTRIBUTING architecture diagram, SECURITY, code of conduct, issue templates, Discussions; release checklist, triage process, roadmap, launch drafts, demo video
+- 1.0.0-rc.1
+
+<sub>NORE-487 NORE-495 NORE-502 NORE-511 NORE-517 NORE-523 NORE-528</sub>
+
 ## 0.0.3 (2026-12-10)
 
 ### M5 hardening and polish
