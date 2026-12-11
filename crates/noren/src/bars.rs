@@ -1064,7 +1064,7 @@ impl App {
                 self.relayout_all();
                 Reply::Ok(Response::Handled)
             }
-            Request::Inspect { bar } => {
+            Request::Inspect { bar, selectors } => {
                 let Some(b) = self
                     .bars
                     .iter()
@@ -1072,6 +1072,17 @@ impl App {
                 else {
                     return Reply::Err(format!("no bar {:?}", bar.unwrap_or_default()));
                 };
+                if selectors {
+                    // The bar's nodes plus the tooltip window's.
+                    let sheet = self.styler.user_sheet();
+                    let mut cov = sheet.coverage(&b.model.tree);
+                    let tip = sheet.coverage(&crate::tooltip::style_tree().0);
+                    for (c, t) in cov.iter_mut().zip(tip) {
+                        c.now += t.now;
+                        c.any_state += t.any_state;
+                    }
+                    return Reply::Ok(Response::Tree(noren_css::coverage_report(&cov)));
+                }
                 Reply::Ok(Response::Tree(inspect(b)))
             }
             Request::Subscribe => Reply::Err("subscribe is handled by the server".into()),

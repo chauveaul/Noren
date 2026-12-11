@@ -70,7 +70,72 @@ impl Selector {
     }
 
     pub fn matches(&self, tree: &StyleTree, node: NodeId) -> bool {
-        matches_from(&self.parts, 0, tree, node)
+        matches_from(&self.parts, 0, tree, node, false)
+    }
+
+    /// Whether the selector would match `node` in some pointer state: `:hover`, `:active`,
+    /// `:focus`, `:checked` and `:disabled` count as true (selector coverage, NORE-425).
+    pub fn matches_in_any_state(&self, tree: &StyleTree, node: NodeId) -> bool {
+        matches_from(&self.parts, 0, tree, node, true)
+    }
+}
+
+impl std::fmt::Display for Selector {
+    /// The selector as CSS, normalized (`#a  >  b:hover` → `#a > b:hover`).
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        for (i, (compound, _)) in self.parts.iter().enumerate().rev() {
+            write!(f, "{compound}")?;
+            if i > 0 {
+                let sep = match self.parts[i - 1].1 {
+                    Combinator::Descendant => " ",
+                    Combinator::Child => " > ",
+                    Combinator::NextSibling => " + ",
+                    Combinator::LaterSibling => " ~ ",
+                };
+                f.write_str(sep)?;
+            }
+        }
+        Ok(())
+    }
+}
+
+impl std::fmt::Display for Compound {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let empty = self.ids.is_empty() && self.classes.is_empty() && self.pseudos.is_empty();
+        match &self.name {
+            Some(n) => f.write_str(n)?,
+            None if empty => f.write_str("*")?,
+            None => {}
+        }
+        for id in &self.ids {
+            write!(f, "#{id}")?;
+        }
+        for c in &self.classes {
+            write!(f, ".{c}")?;
+        }
+        for p in &self.pseudos {
+            match p {
+                Pseudo::State(bit) => f.write_str(match *bit {
+                    state::HOVER => ":hover",
+                    state::ACTIVE => ":active",
+                    state::FOCUS => ":focus",
+                    state::CHECKED => ":checked",
+                    state::DISABLED => ":disabled",
+                    _ => ":state",
+                })?,
+                Pseudo::FirstChild => f.write_str(":first-child")?,
+                Pseudo::LastChild => f.write_str(":last-child")?,
+                Pseudo::OnlyChild => f.write_str(":only-child")?,
+                Pseudo::NthChild(a, b) => write!(f, ":nth-child({a}n+{b})")?,
+                Pseudo::NthLastChild(a, b) => write!(f, ":nth-last-child({a}n+{b})")?,
+                Pseudo::Not(list) => {
+                    let inner: Vec<String> = list.iter().map(ToString::to_string).collect();
+                    write!(f, ":not({})", inner.join(", "))?
+                }
+                Pseudo::Never => f.write_str(":backdrop")?,
+            }
+        }
+        Ok(())
     }
 }
 
@@ -87,9 +152,10 @@ fn matches_from(
     i: usize,
     tree: &StyleTree,
     node: NodeId,
+    any_state: bool,
 ) -> bool {
     let (compound, _) = &parts[i];
-    if !compound.matches(tree, node) {
+    if !compound.matches_with(tree, node, any_state) {
         return false;
     }
     let Some((_, combinator)) = parts.get(i + 1).map(|_| &parts[i]) else {
@@ -98,11 +164,11 @@ fn matches_from(
     match combinator {
         Combinator::Child => tree
             .parent(node)
-            .is_some_and(|p| matches_from(parts, i + 1, tree, p)),
+            .is_some_and(|p| matches_from(parts, i + 1, tree, p, any_state)),
         Combinator::Descendant => {
             let mut cur = tree.parent(node);
             while let Some(p) = cur {
-                if matches_from(parts, i + 1, tree, p) {
+                if matches_from(parts, i + 1, tree, p, any_state) {
                     return true;
                 }
                 cur = tree.parent(p);
@@ -111,11 +177,11 @@ fn matches_from(
         }
         Combinator::NextSibling => tree
             .prev_sibling(node)
-            .is_some_and(|s| matches_from(parts, i + 1, tree, s)),
+            .is_some_and(|s| matches_from(parts, i + 1, tree, s, any_state)),
         Combinator::LaterSibling => {
             let mut cur = tree.prev_sibling(node);
             while let Some(s) = cur {
-                if matches_from(parts, i + 1, tree, s) {
+                if matches_from(parts, i + 1, tree, s, any_state) {
                     return true;
                 }
                 cur = tree.prev_sibling(s);
@@ -127,6 +193,10 @@ fn matches_from(
 
 impl Compound {
     pub fn matches(&self, tree: &StyleTree, node: NodeId) -> bool {
+        self.matches_with(tree, node, false)
+    }
+
+    fn matches_with(&self, tree: &StyleTree, node: NodeId, any_state: bool) -> bool {
         let n = tree.node(node);
         if let Some(name) = &self.name {
             if &n.name != name {
@@ -144,7 +214,7 @@ impl Compound {
             return false;
         }
         self.pseudos.iter().all(|p| match p {
-            Pseudo::State(bit) => n.state & bit != 0,
+            Pseudo::State(bit) => any_state || n.state & bit != 0,
             Pseudo::FirstChild => tree.index_in_parent(node).0 == 0,
             Pseudo::LastChild => {
                 let (i, len) = tree.index_in_parent(node);

@@ -102,7 +102,7 @@ fn to_request(r: MsgRequest) -> Result<Request> {
         MsgRequest::Action { module, action } => Request::Action { module, action },
         MsgRequest::List => Request::List,
         MsgRequest::State => Request::State,
-        MsgRequest::Inspect { bar } => Request::Inspect { bar },
+        MsgRequest::Inspect { bar, selectors } => Request::Inspect { bar, selectors },
         MsgRequest::Subscribe => Request::Subscribe,
     })
 }

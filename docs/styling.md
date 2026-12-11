@@ -52,6 +52,7 @@ Anything GTK-only that has no meaning here is accepted and ignored, with a warni
 
 ```sh
 noren msg inspect            # the node tree with ids, classes, states and sizes
+noren msg inspect --selectors  # which selectors match nothing (typos, waybar-only nodes)
 noren msg debug on           # outline every box (cyan) and leaf (magenta)
 noren validate               # unknown properties, bad values, undefined colors
 ```

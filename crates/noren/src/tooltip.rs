@@ -18,6 +18,16 @@ use std::time::{Duration, Instant};
 use noren_core::geometry::Rect;
 use noren_core::layout::BarLayout;
 use noren_css::{ComputedStyle, NodeId, StyleTree};
+
+/// GTK's tooltip nodes, `tooltip.background > box > label`: the tree and its three nodes.
+pub fn style_tree() -> (StyleTree, [NodeId; 3]) {
+    let mut tree = StyleTree::new();
+    let root = tree.add_root("tooltip");
+    tree.set_classes(root, &["background"]);
+    let b = tree.append(root, "box");
+    let l = tree.append(b, "label");
+    (tree, [root, b, l])
+}
 use noren_macos::panel::BarWindow;
 use noren_modules::runtime::TooltipContent;
 use noren_render::{Label, Measurer, Renderer};
@@ -140,11 +150,7 @@ fn show(app: &mut App, target: (usize, NodeId)) {
         let mut shown = match shown {
             Some(x) => x,
             None => {
-                let mut tree = StyleTree::new();
-                let root = tree.add_root("tooltip");
-                tree.set_classes(root, &["background"]);
-                let b = tree.append(root, "box");
-                let l = tree.append(b, "label");
+                let (tree, [root, b, l]) = style_tree();
                 let primary_h = noren_macos::display::primary_height(mtm);
                 let window = BarWindow::new(
                     mtm,

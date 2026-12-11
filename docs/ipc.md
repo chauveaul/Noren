@@ -53,6 +53,7 @@ string; struct variants serialize as a single-key object.
 | `"list"` | `{"modules": [ModuleState, …]}` | `list` | List running modules and their current output |
 | `"state"` | `{"state": State}` | `state` | Full JSON snapshot of bars, modules, active config/style paths and any error |
 | `{"inspect": {"bar": "main"}}` | `{"tree": "<indented text>"}` | `inspect [--bar ID]` | Dump a bar's CSS node tree (ids, classes, pseudo-states, layout sizes) |
+| `{"inspect": {"selectors": true}}` | `{"tree": "<one line per selector>"}` | `inspect --selectors [--bar ID]` | Each selector in the style and how many nodes it matches (bar and tooltip): ✓ now, ~ only on hover or another pointer state, · none |
 | `"subscribe"` | `"subscribed"` then `Event` lines | `subscribe` | Stream live events until disconnected |
 | `{"debug": {"layout": true}}` | `"handled"` | `debug on\|off` | Outline every box (boxes cyan, leaves magenta) |
 | `{"screenshot": {"path": "/tmp/bar.png", "bar": null}}` | `"handled"` | `screenshot <PATH> [--bar ID]` | Write a bar, drawn offscreen at its display's scale, to a PNG (no Screen Recording needed) |

@@ -42,7 +42,7 @@ Send a request to the running bar.
 | `action <MODULE> <ACTION>` | Run a module's internal action (what its `actions` map can name) |
 | `list` | List running modules and what they show. |
 | `state` | Print bars and modules as JSON. |
-| `inspect --bar <BAR>` | Print a bar's style tree (ids, classes, states, sizes) for CSS debugging. |
+| `inspect --bar <BAR> --selectors` | Print a bar's style tree (ids, classes, states, sizes) for CSS debugging. |
 | `subscribe` | Print one JSON line per module update until interrupted. |
 | `debug <STATE>` | Outline every box in the bars (`on`) or stop (`off`), for layout debugging. |
 | `screenshot <PATH> --bar <BAR>` | Write a bar, drawn offscreen at its display's scale, to a PNG (no Screen Recording needed) |

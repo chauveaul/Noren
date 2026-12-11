@@ -66,6 +66,9 @@ pub enum Request {
     Inspect {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         bar: Option<String>,
+        /// Selector coverage instead of the tree: which rules match nothing (NORE-425).
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        selectors: bool,
     },
     /// Keep the connection open and receive one [`Event`] line per module update.
     Subscribe,
@@ -243,7 +246,14 @@ mod tests {
             },
             Request::List,
             Request::State,
-            Request::Inspect { bar: None },
+            Request::Inspect {
+                bar: None,
+                selectors: false,
+            },
+            Request::Inspect {
+                bar: None,
+                selectors: true,
+            },
             Request::Subscribe,
         ];
         for req in reqs {

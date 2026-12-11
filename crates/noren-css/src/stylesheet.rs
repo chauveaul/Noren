@@ -126,6 +126,39 @@ pub struct Keyframe {
     pub declarations: Vec<Declaration>,
 }
 
+/// One selector's matches in a style tree (see [`Stylesheet::coverage`]).
+#[derive(Clone, Debug, PartialEq)]
+pub struct SelectorCoverage {
+    pub selector: String,
+    /// Nodes it matches now.
+    pub now: usize,
+    /// Nodes it matches with `:hover`, `:active`, `:focus`, `:checked` and `:disabled` true.
+    pub any_state: usize,
+}
+
+/// `noren msg inspect --selectors`: one line per selector (✓ matches now, ~ only on hover or
+/// another pointer state, · matches nothing), unmatched ones last.
+pub fn coverage_report(cov: &[SelectorCoverage]) -> String {
+    let unmatched = cov.iter().filter(|c| c.any_state == 0).count();
+    let mut out = format!(
+        "{} selector(s): {} match, {} only in a pointer state, {unmatched} match nothing now\n",
+        cov.len(),
+        cov.iter().filter(|c| c.now > 0).count(),
+        cov.iter().filter(|c| c.now == 0 && c.any_state > 0).count(),
+    );
+    let mut sorted: Vec<&SelectorCoverage> = cov.iter().collect();
+    sorted.sort_by_key(|c| (c.any_state == 0, c.now == 0));
+    for c in sorted {
+        let (mark, n) = match (c.now, c.any_state) {
+            (0, 0) => ('·', 0),
+            (0, n) => ('~', n),
+            (n, _) => ('✓', n),
+        };
+        out.push_str(&format!("{mark} {n:>3}  {}\n", c.selector));
+    }
+    out
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct Stylesheet {
     pub rules: Vec<Rule>,
@@ -176,6 +209,30 @@ impl Stylesheet {
             .flat_map(|r| &r.selectors)
             .any(Selector::has_sibling_combinator);
         sheet
+    }
+
+    /// Selector coverage against a style tree (NORE-425): every distinct selector in source
+    /// order, with how many nodes it matches now and in some pointer state. A selector that
+    /// matches nothing either waits for a state class (`.critical`, `.urgent`) or names nodes
+    /// noren doesn't have.
+    pub fn coverage(&self, tree: &crate::StyleTree) -> Vec<SelectorCoverage> {
+        let nodes = tree.preorder();
+        let mut out: Vec<SelectorCoverage> = vec![];
+        for sel in self.rules.iter().flat_map(|r| &r.selectors) {
+            let text = sel.to_string();
+            if out.iter().any(|c| c.selector == text) {
+                continue;
+            }
+            out.push(SelectorCoverage {
+                now: nodes.iter().filter(|&&n| sel.matches(tree, n)).count(),
+                any_state: nodes
+                    .iter()
+                    .filter(|&&n| sel.matches_in_any_state(tree, n))
+                    .count(),
+                selector: text,
+            });
+        }
+        out
     }
 
     /// Every distinct `font-family` list (from `font-family` and `font`), in source order, for
@@ -784,6 +841,44 @@ pub fn declared_props(rule: &Rule) -> Vec<Prop> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn coverage_counts_matches_now_and_in_pointer_states() {
+        let sheet = super::Stylesheet::parse(
+            "#clock, #clock:hover { color: red }\n\
+             box  >  label#clock.module:hover { color: red }\n\
+             #battery.critical:not(.charging) { color: red }\n\
+             @media (prefers-color-scheme: light) { #clock { color: blue } }",
+            None,
+        );
+        let mut tree = crate::StyleTree::new();
+        let root = tree.add_root("box");
+        let clock = tree.append(root, "label");
+        tree.set_id(clock, Some("clock"));
+        tree.add_class(clock, "module");
+        let cov = sheet.coverage(&tree);
+        let got: Vec<(&str, usize, usize)> = cov
+            .iter()
+            .map(|c| (c.selector.as_str(), c.now, c.any_state))
+            .collect();
+        assert_eq!(
+            got,
+            [
+                ("#clock", 1, 1),
+                ("#clock:hover", 0, 1),
+                ("box > label#clock.module:hover", 0, 1),
+                ("#battery.critical:not(.charging)", 0, 0),
+            ]
+        );
+        let report = super::coverage_report(&cov);
+        assert!(report.starts_with(
+            "4 selector(s): 1 match, 2 only in a pointer state, 1 match nothing now\n"
+        ));
+        assert!(
+            report.ends_with("·   0  #battery.critical:not(.charging)\n"),
+            "{report}"
+        );
+    }
+
     #[test]
     fn font_families_are_listed_once() {
         let sheet = super::Stylesheet::parse(

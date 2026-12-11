@@ -223,6 +223,10 @@ pub enum MsgRequest {
     Inspect {
         #[arg(long)]
         bar: Option<String>,
+        /// List each selector in the style sheet and how many nodes it matches (✓ now,
+        /// ~ only on hover or another pointer state, · nothing), to find rules that never apply.
+        #[arg(long)]
+        selectors: bool,
     },
     /// Print one JSON line per module update until interrupted.
     Subscribe,
