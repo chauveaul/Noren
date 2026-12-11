@@ -69,6 +69,42 @@ pub enum Command {
         #[command(subcommand)]
         action: Option<PermissionsAction>,
     },
+    /// The bundled themes: `list`, `print <name>`, or `apply <name>` (writes style.css next to
+    /// your config; the running bar reloads it).
+    Theme {
+        #[command(subcommand)]
+        action: ThemeAction,
+    },
+    /// Convert a Linux waybar config for macOS: compositor modules → niri/*, Linux commands →
+    /// macOS ones, the notch. Keeps your comments; prints what it changed and what to check.
+    Migrate {
+        /// The waybar config (default: ~/.config/waybar/config.jsonc, config or config.json).
+        src: Option<PathBuf>,
+        /// Where to write it (default: ~/.config/noren/config.jsonc).
+        #[arg(short, long, value_name = "FILE")]
+        output: Option<PathBuf>,
+        /// Print the result and the report; write nothing.
+        #[arg(long)]
+        dry_run: bool,
+        /// Print a diff against the input and the report; write nothing.
+        #[arg(long, conflicts_with = "dry_run")]
+        diff: bool,
+        /// Overwrite the output if it exists.
+        #[arg(long)]
+        force: bool,
+        /// Treat the Mac as notched (default: detected from the built-in display).
+        #[arg(long, conflicts_with = "no_notch")]
+        notch: bool,
+        /// Treat the Mac as not notched.
+        #[arg(long)]
+        no_notch: bool,
+    },
+    /// Ask GitHub whether a newer noren is out (only when you run it: noren never checks on its
+    /// own, ADR-009).
+    CheckUpdate,
+    /// Write the man pages and the markdown CLI reference into DIR (packaging and docs).
+    #[command(hide = true)]
+    Man { dir: PathBuf },
     /// Print shell completions.
     Completions {
         #[arg(value_enum)]
@@ -302,4 +338,14 @@ pub enum PermissionsAction {
         ))]
         name: String,
     },
+}
+
+#[derive(Debug, clap::Subcommand)]
+pub enum ThemeAction {
+    /// List the themes.
+    List,
+    /// Print a theme's style sheet.
+    Print { name: String },
+    /// Write a theme as style.css next to your config (the old one is kept as style.css.bak).
+    Apply { name: String },
 }

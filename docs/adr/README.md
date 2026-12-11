@@ -13,6 +13,7 @@ means a new ADR that marks the old one **Superseded by ADR-NNN**. Don't rewrite 
 | [006](006-plugin-abi.md) | C ABI plugins that return content, not widgets | Accepted |
 | [007](007-distribution.md) | Signed and notarized `.app` (LSUIElement), Homebrew cask in `chauveaul/tap` | Accepted |
 | [008](008-unsupported-features.md) | What waybar does that macOS can't, and the substitute for each (incl. notch modes, private APIs) | Accepted |
+| [009](009-updates.md) | Updates through Homebrew and nix; no background checks; explicit `noren check-update` | Accepted |
 
 ## Project-level decisions recorded here
 

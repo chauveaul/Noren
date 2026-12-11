@@ -1,0 +1,136 @@
+.TH NOREN 5 "" "noren" "noren manual"
+.SH NAME
+noren \- configuration file for the noren status bar
+.SH SYNOPSIS
+~/.config/noren/config.jsonc, ~/.config/noren/style.css
+.SH DESCRIPTION
+noren reads waybar's configuration format: a JSON object describing one bar, or an array of
+them. Comments (// and /* */) and trailing commas are allowed. Without a file in
+~/.config/noren, noren reads ~/.config/waybar. \fBnoren validate\fR checks a file;
+\fBnoren print\-schema\fR prints its JSON Schema.
+.PP
+Modules are listed in \fBmodules\-left\fR, \fBmodules\-center\fR and \fBmodules\-right\fR,
+and configured by an object of the same name. The style sheet is GTK CSS as in waybar.
+.SH BAR OPTIONS
+.TP
+\fBexpand\-center\fR (bool)
+Enables the modules\-center to consume all left over space dynamically.
+.TP
+\fBexpand\-left\fR (bool)
+Enables the modules\-left to consume all left over space dynamically.
+.TP
+\fBexpand\-right\fR (bool)
+Enables the modules\-right to consume all left over space dynamically.
+.TP
+\fBlayer\fR (string)
+Decide if the bar is displayed in front (*top*) of the windows or behind (*bottom*) them. On macOS: `top` → above windows (level 25, or 24 in menubar `overlay` mode); `bottom` → desktop level; `overlay` → screen\-saver level
+.TP
+\fBoutput\fR (string|array)
+Specifies on which screen this bar will be displayed. Exclamation mark(*!*) can be used to exclude specific output. Output specification follows sway's and can either be the output port such as "HDMI\-A\-1" or a string consisting of the make, model, and serial such as "Some Company ABC123 0x00000000". See *sway\-output(5)* for details. In an array, star '*\e**' can be used at the end to accept all outputs, in case all previous entries are exclusions. On macOS: matched against NSScreen names (`Built\-in Retina Display`) and `make model serial` from CGDisplay; sway port names like `HDMI\-A\-1` can't exist
+.TP
+\fBoutput\-dimensions\fR (string|array)
+If *output* is not specified, allows selecting outputs by dimensions. Format "(width/height) (</>) (value)", e.g. "width > 1080". Multiple conditions can be chained.
+.TP
+\fBposition\fR (string)
+Bar position, can be *top*, *bottom*, *left*, *right*. On macOS: top/bottom/left/right; vertical bars too
+.TP
+\fBheight\fR (integer)
+Height to be used by the bar if possible. Leave blank for a dynamic value. On macOS: default: the menu bar strip height (`safeAreaInsets.top`) on notched screens
+.TP
+\fBwidth\fR (integer)
+Width to be used by the bar if possible. Leave blank for a dynamic value.
+.TP
+\fBmodules\-left\fR (array)
+Modules that will be displayed on the left.
+.TP
+\fBmodules\-center\fR (array)
+Modules that will be displayed in the center.
+.TP
+\fBmodules\-right\fR (array)
+Modules that will be displayed on the right.
+.TP
+\fBmargin\fR (string)
+Margins value using the CSS format without units. On macOS: and margin\-top/\-bottom/\-left/\-right
+.TP
+\fBno\-center\fR (bool)
+Option to disable the center modules fully useful together with expand\-\e*. On macOS: deprecated in waybar; accepted
+.TP
+\fBspacing\fR (integer)
+Size of gaps in between the different modules.
+.TP
+\fBname\fR (string)
+Optional name added as a CSS class, for styling multiple waybars. On macOS: added as a class on `window#waybar`
+.TP
+\fBmode\fR (string)
+Selects one of the preconfigured display modes. This is an equivalent of the sway\-bar(5) *mode* command and supports the same values: *dock*, *hide*, *invisible*, *overlay*. Note: *hide* and *invisible* modes may be not as useful without Sway IPC. On macOS: `dock`, `overlay`, `invisible` as in waybar; `hide` shows the bar on top while ⌘ is held (polled, no Accessibility permission); also `noren msg set\-mode`
+.TP
+\fBstart_hidden\fR (bool)
+Option to start the bar hidden.
+.TP
+\fBmodifier\-reset\fR (string)
+Defines the timing of modifier key to reset the bar visibility. To reset the visibility of the bar with the press of the modifier key use *press*. Use *release* to reset the visibility upon the release of the modifier key and only if no other action happened while the key was pressed. This prevents hiding the bar when the modifier is used to switch a workspace, change binding mode, or start a keybinding. On macOS: `press` (default); `release` keeps the bar while the pointer is on it after ⌘ is released
+.TP
+\fBexclusive\fR (bool)
+Option to request an exclusive zone from the compositor. Disable this to allow drawing application windows underneath or on top of the bar. On macOS: no layer\-shell exclusive zone: overlay mode needs none; otherwise the makiwm handshake / yabai / AeroSpace recipes (docs/spikes/screen\-space.md)
+.TP
+\fBfixed\-center\fR (bool)
+Prefer fixed center position for the `modules\-center` block. The center block will stay in the middle of the bar whenever possible. It can still be pushed around if other blocks need more space. When false, the center block is centered in the space between the left and right block.
+.TP
+\fBpassthrough\fR (bool)
+Option to pass any pointer events to the window under the bar. Intended to be used with either *top* or *overlay* layers and without exclusive zone. On macOS: NSWindow.ignoresMouseEvents
+.TP
+\fBid\fR (string)
+*bar_id* for the Sway IPC. Use this if you need to override the value passed with the *\-b bar_id* command line argument for the specific bar instance. On macOS: also the target of `noren msg … \-\-bar`
+.TP
+\fBinclude\fR (string|array)
+Paths to additional configuration files. Each file can contain a single object with any of the bar configuration options. In case of duplicate options, the first defined value takes precedence, i.e. including file \-> first included file \-> etc. Nested includes are permitted, but make sure to avoid circular imports. For a multi\-bar config, the include directive affects only current bar configuration object.
+.TP
+\fBreload_style_on_change\fR (bool)
+Option to enable reloading the css style if a modification is detected on the style sheet file or any imported css files. On macOS: watches config, includes, style and `@import`s (mtime polling, rename\-safe); without it changes apply on `noren msg reload` / SIGUSR2
+.TP
+\fBon\-sigusr1\fR (string)
+Action that is performed when receiving SIGUSR1 kill signal. Possible values: *show*, *hide*, *toggle*, *reload*, *noop*. Default value: *toggle*. On macOS: signals work on macOS; `noren msg` is the preferred interface
+.TP
+\fBon\-sigusr2\fR (string)
+Action that is performed when receiving SIGUSR2 kill signal. Possible values: *show*, *hide*, *toggle*, *reload*, *noop*. Default value: *reload*.
+.TP
+\fBblur\fR (bool)
+Requests blur\-behind for the bar's own background, via the standard *ext\-background\-effect\-v1* Wayland protocol. Has no effect if the compositor doesn't support it. On macOS: NSVisualEffectView behind the bar (docs/spikes/render.md); compositor blur rules don't exist
+.TP
+\fBtransition\-duration\fR (integer)
+Defines the duration of the transition animation in milliseconds. On macOS: group/drawer option
+.TP
+\fBchildren\-class\fR (string)
+Defines the CSS class to be applied to the hidden elements. On macOS: group/drawer option
+.TP
+\fBreveal\-delay\fR (integer)
+Delay in milliseconds to wait after the mouse enters the group before revealing the drawer. When 0, the drawer is revealed immediately. On macOS: group/drawer option
+.TP
+\fBclick\-to\-reveal\fR (bool)
+Whether left click should reveal the content rather than mouse over. Note that grouped modules may still process their own on\-click events. On macOS: group/drawer option
+.TP
+\fBstart\-expanded\fR (bool)
+Defines whether the drawer should initialize in an expanded state. On macOS: group/drawer option
+.TP
+\fBhide\-leader\-when\-expanded\fR (bool)
+Hides the group leader while the drawer is expanded. On macOS: group/drawer option
+.TP
+\fBtransition\-left\-to\-right\fR (bool)
+Defines the direction of the transition animation. If true, the hidden elements will slide from left to right. If false, they will slide from right to left. When the bar is vertical, it reads as top\-to\-bottom. On macOS: group/drawer option
+.TP
+\fBempty\-if\-drawer\-empty\fR (bool)
+Defines whether the group should be assigned the "empty" CSS class when all modules inside the drawer are hidden or missing. If false, the group will not receive the "empty" class as long as the leader module remains visible. This allows users to dynamically style or hide the entire group using CSS when its drawer contents are unavailable. On macOS: group/drawer option
+.TP
+\fBreveal\-by\-default\fR (bool)
+Whether the child should be revealed when Waybar starts up. This has to be used with click\-to\-reveal to take effect. On macOS: group/drawer option
+.SH MODULES
+Every module and its options are documented at https://chauveaul.github.io/Noren/modules/.
+.SH FILES
+.TP
+~/.config/noren/config.jsonc
+The configuration.
+.TP
+~/.config/noren/style.css
+The style sheet (style\-dark.css and style\-light.css follow the system appearance).
+.SH SEE ALSO
+\fBnoren\fR(1), \fBwaybar\fR(5)

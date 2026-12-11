@@ -8,13 +8,17 @@
 #     "on-click-right": "~/.config/noren/scripts/pomodoro.sh reset"
 #   }
 # State lives in $TMPDIR/noren-pomodoro: "<phase> <ends-at or seconds-left> <paused 0|1>".
+# POMODORO_NOTIFY=0 turns the notifications off.
 . "$(dirname "$0")/_lib.sh"
 WORK=${POMODORO_WORK:-1500}
 BREAK=${POMODORO_BREAK:-300}
 state="${TMPDIR:-/tmp}/noren-pomodoro"
 now=$(date +%s)
 read -r phase value paused 2>/dev/null <"$state" || { phase=idle; value=0; paused=0; }
-notify() { osascript -e "display notification \"$1\" with title \"Pomodoro\"" >/dev/null 2>&1 & }
+notify() {
+  [ "${POMODORO_NOTIFY:-1}" = 0 ] && return
+  osascript -e "display notification \"$1\" with title \"Pomodoro\"" >/dev/null 2>&1 &
+}
 case "${1:-}" in
   toggle)
     if [ "$phase" = idle ]; then

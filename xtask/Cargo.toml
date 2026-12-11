@@ -1,0 +1,9 @@
+[package]
+name = "xtask"
+version = "0.0.0"
+edition.workspace = true
+publish = false
+description = "Release tooling: bundle, sign, package and notarize Noren.app"
+
+[lints]
+workspace = true

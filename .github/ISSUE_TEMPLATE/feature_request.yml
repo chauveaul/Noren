@@ -1,0 +1,21 @@
+name: Feature request
+description: Something noren could do that it doesn't (that isn't a waybar feature; those are parity gaps)
+labels: [enhancement]
+body:
+  - type: textarea
+    id: want
+    attributes:
+      label: What would you like?
+      description: The problem first, then the solution you have in mind. Screenshots of other bars help.
+    validations:
+      required: true
+  - type: textarea
+    id: today
+    attributes:
+      label: What do you do today?
+      description: A script, another app, nothing?
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options: [A module, Styling, Config, Window managers, macOS integration, CLI or IPC, Docs, Other]

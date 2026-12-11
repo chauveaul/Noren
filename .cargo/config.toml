@@ -1,0 +1,3 @@
+[alias]
+# `cargo xtask bundle|dmg|notarize|dr` (xtask/src/main.rs).
+xtask = "run -q -p xtask --"

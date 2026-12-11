@@ -73,7 +73,7 @@ fn pomodoro_cycles() {
         c.env("TMPDIR", format!("{}/", dir.display()))
             .env("POMODORO_WORK", "600")
             // No notifications from tests.
-            .env("PATH", "/usr/bin:/bin:/nonexistent");
+            .env("POMODORO_NOTIFY", "0");
         if let Some(a) = arg {
             c.arg(a);
         }

@@ -316,6 +316,195 @@ pub fn permissions(cli: &Cli, action: Option<&crate::cli::PermissionsAction>) ->
     }
 }
 
+/// `noren theme` (NORE-517).
+pub fn theme(cli: &Cli, action: &crate::cli::ThemeAction) -> Result<()> {
+    use crate::cli::ThemeAction;
+    use noren_config::themes::{find, THEMES};
+    let get = |name: &str| {
+        find(name).ok_or_else(|| {
+            anyhow::anyhow!(
+                "no theme {name}; there's {}",
+                THEMES.iter().map(|t| t.name).collect::<Vec<_>>().join(", ")
+            )
+        })
+    };
+    match action {
+        ThemeAction::List => {
+            for t in THEMES {
+                println!("{:<12} {}", t.name, t.about);
+            }
+            println!("\nScreenshots: https://chauveaul.github.io/Noren/themes.html");
+        }
+        ThemeAction::Print { name } => print!("{}", get(name)?.css),
+        ThemeAction::Apply { name } => {
+            let t = get(name)?;
+            let sources = Sources::new(cli.config.clone(), cli.style.clone(), cli.bar.clone());
+            let dir = sources
+                .config_path()
+                .and_then(|p| p.parent().map(std::path::Path::to_path_buf))
+                .unwrap_or_else(|| {
+                    std::path::PathBuf::from(std::env::var("HOME").unwrap_or_default())
+                        .join(".config/noren")
+                });
+            std::fs::create_dir_all(&dir)?;
+            let style = dir.join("style.css");
+            if style.exists() {
+                std::fs::copy(&style, dir.join("style.css.bak"))?;
+                println!(
+                    "kept the old style as {}",
+                    dir.join("style.css.bak").display()
+                );
+            }
+            std::fs::write(&style, t.css)?;
+            println!("wrote {} ({})", style.display(), t.name);
+        }
+    }
+    Ok(())
+}
+
+/// `noren migrate` (NORE-511/513).
+pub fn migrate(
+    src: Option<&std::path::Path>,
+    output: Option<&std::path::Path>,
+    dry_run: bool,
+    diff: bool,
+    force: bool,
+    notch: Option<bool>,
+) -> Result<i32> {
+    use std::path::PathBuf;
+    let home = PathBuf::from(std::env::var("HOME").unwrap_or_default());
+    let src = match src {
+        Some(p) => p.to_path_buf(),
+        None => ["config.jsonc", "config", "config.json"]
+            .iter()
+            .map(|n| home.join(".config/waybar").join(n))
+            .find(|p| p.is_file())
+            .ok_or_else(|| anyhow::anyhow!("no waybar config in ~/.config/waybar; name one"))?,
+    };
+    let text =
+        std::fs::read_to_string(&src).map_err(|e| anyhow::anyhow!("{}: {e}", src.display()))?;
+    let notch = notch.unwrap_or_else(|| {
+        noren_macos::MainThreadMarker::new().is_some_and(|mtm| {
+            noren_macos::display::displays(mtm)
+                .iter()
+                .any(|d| d.builtin && d.notch.is_some())
+        })
+    });
+    let m = noren_config::migrate::migrate(&text, notch);
+    let errors = noren_config::jsonc::parse(&m.text)
+        .map(|(v, _)| {
+            noren_config::validate(&v, &|k| noren_modules::find(k).is_some())
+                .into_iter()
+                .filter(|d| d.severity == Severity::Error)
+                .count()
+        })
+        .unwrap_or(1);
+    let report = noren_config::migrate::report(&m.changes);
+    if dry_run {
+        print!("{}", m.text);
+        eprint!("\n{report}");
+        return Ok(0);
+    }
+    if diff {
+        let tmp = std::env::temp_dir().join(format!("noren-migrate-{}.jsonc", std::process::id()));
+        std::fs::write(&tmp, &m.text)?;
+        let _ = std::process::Command::new("/usr/bin/diff")
+            .arg("-u")
+            .arg("--label")
+            .arg(src.display().to_string())
+            .arg("--label")
+            .arg("migrated")
+            .arg(&src)
+            .arg(&tmp)
+            .status();
+        let _ = std::fs::remove_file(&tmp);
+        eprint!("\n{report}");
+        return Ok(0);
+    }
+    let out = output
+        .map(std::path::Path::to_path_buf)
+        .unwrap_or_else(|| home.join(".config/noren/config.jsonc"));
+    if out.exists() && !force {
+        anyhow::bail!(
+            "{} exists; pass --force to replace it, or -o elsewhere",
+            out.display()
+        );
+    }
+    if let Some(dir) = out.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
+    std::fs::write(&out, &m.text)?;
+    print!("{report}");
+    println!("wrote {}", out.display());
+    // The style sheet comes along unchanged (waybar's CSS works as is).
+    if let (Some(from), Some(to)) = (src.parent(), out.parent()) {
+        let (style, dest) = (from.join("style.css"), to.join("style.css"));
+        if style.is_file() && !dest.exists() && from != to {
+            std::fs::copy(&style, &dest)?;
+            println!("copied {} → {}", style.display(), dest.display());
+        }
+    }
+    if errors > 0 {
+        println!(
+            "`noren validate {}` still finds {errors} error(s)",
+            out.display()
+        );
+    }
+    Ok(0)
+}
+
+/// `noren check-update` (NORE-501): the newest release on GitHub against this build, and how
+/// to upgrade given where this binary lives.
+pub fn check_update() -> Result<i32> {
+    let current = env!("CARGO_PKG_VERSION");
+    let out = std::process::Command::new("/usr/bin/curl")
+        .args([
+            "-fsSL",
+            "--max-time",
+            "10",
+            "-H",
+            "Accept: application/vnd.github+json",
+            "https://api.github.com/repos/chauveaul/Noren/releases?per_page=20",
+        ])
+        .output()?;
+    if !out.status.success() {
+        anyhow::bail!(
+            "couldn't reach GitHub: {}",
+            String::from_utf8_lossy(&out.stderr).trim()
+        );
+    }
+    use serde_json::Value;
+    let releases: Vec<Value> = serde_json::from_slice(&out.stdout)?;
+    let tags: Vec<&str> = releases
+        .iter()
+        .filter(|r| r.get("draft").and_then(Value::as_bool) != Some(true))
+        .filter_map(|r| r.get("tag_name").and_then(Value::as_str))
+        .collect();
+    let Some(tag) = noren_core::version::newer(current, tags.iter().copied()) else {
+        println!("noren {current} is the latest");
+        return Ok(0);
+    };
+    let exe = std::env::current_exe().unwrap_or_default();
+    let exe = exe.canonicalize().unwrap_or(exe);
+    let how = if exe.starts_with("/nix/store") {
+        "update the flake input (nix flake update noren) and rebuild".to_string()
+    } else if exe.to_string_lossy().contains("/Caskroom/")
+        || std::path::Path::new("/opt/homebrew/Caskroom/noren").exists()
+        || std::path::Path::new("/usr/local/Caskroom/noren").exists()
+    {
+        "brew upgrade --cask noren".to_string()
+    } else if std::path::Path::new("/opt/homebrew/Caskroom/noren@beta").exists() {
+        "brew upgrade --cask noren@beta".to_string()
+    } else {
+        format!("download it from https://github.com/chauveaul/Noren/releases/tag/{tag}")
+    };
+    println!(
+        "noren {} is out (you have {current}): {how}",
+        tag.trim_start_matches('v')
+    );
+    Ok(0)
+}
+
 pub fn doctor(cli: &Cli) -> Result<i32> {
     let mut problems = 0;
     let mut check = |ok: bool, what: String| {
@@ -393,6 +582,8 @@ pub fn doctor(cli: &Cli) -> Result<i32> {
 
     // NORE-110/114: each permission the config's modules use, and its state.
     let missing_permissions = permission_report(config.as_deref());
+
+    println!("· updates: `noren check-update` (noren never checks on its own)");
 
     // NORE-465/467: where logs go, and the last crash if there was one.
     if let Some(dir) = crate::logging::log_dir() {

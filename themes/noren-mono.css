@@ -1,0 +1,91 @@
+/* noren-mono (NORE-519): monochrome islands with a native blur, after Lucas's NixOS waybar.
+ * Brightness carries the signal, not hue. Light and dark. `noren theme apply noren-mono`. */
+
+@define-color bg        rgba(10, 10, 10, 0.65);
+@define-color veil      rgba(255, 255, 255, 0.06);
+@define-color veil2     rgba(255, 255, 255, 0.10);
+@define-color edge      rgba(255, 255, 255, 0.12);
+@define-color fg        #EDEDED;
+@define-color fg-dim    #8A8A8A;
+@define-color accent    #F2F2F2;
+@define-color on-accent #0A0A0A;
+
+* {
+    font-family: "JetBrainsMono Nerd Font", "SF Mono", monospace;
+    font-size: 13px;
+    border: none;
+    border-radius: 0;
+    min-height: 0;
+}
+
+window#waybar { background: transparent; color: @fg; }
+
+/* Islands: the workspaces, the window title and the right side are separate pills. */
+.modules-left, .modules-center { background: transparent; }
+#workspaces, #window, #clock, .modules-right {
+    background-color: @bg;
+    border: 1px solid @edge;
+    border-radius: 12px;
+    margin: 8px 0 0 0;
+    -noren-backdrop-blur: 20px;
+    -noren-corner-curve: continuous;
+}
+#workspaces { padding: 0 4px; }
+#window { padding: 0 12px; margin-left: 8px; color: @fg-dim; }
+#clock { padding: 0 14px; font-weight: bold; }
+.modules-right { padding: 0 6px; }
+
+#workspaces button {
+    padding: 0 9px;
+    margin: 4px 2px;
+    color: @fg-dim;
+    border-radius: 8px;
+    transition: background-color 150ms ease, color 150ms ease;
+}
+#workspaces button:hover { background-color: @veil; color: @fg; }
+#workspaces button.focused, #workspaces button.active { background-color: @accent; color: @on-accent; }
+#workspaces button.urgent { background-color: @veil2; color: @fg; }
+
+.modules-right .module {
+    padding: 0 10px;
+    margin: 4px 2px;
+    border-radius: 8px;
+    transition: background-color 150ms ease;
+}
+.modules-right .module:hover { background-color: @veil2; }
+#mpris, #pulseaudio.muted, #network.disconnected { color: @fg-dim; }
+#mpris.playing { color: @fg; }
+#cpu.warning, #memory.warning, #battery.warning, #battery.charging { color: #FFFFFF; }
+#cpu.critical, #battery.critical:not(.charging) {
+    background-color: @accent;
+    color: @on-accent;
+    animation: pulse 1s ease-in-out infinite alternate;
+}
+@keyframes pulse { to { background-color: @veil2; color: @fg; } }
+#tray > .needs-attention { -gtk-icon-effect: highlight; }
+
+tooltip { background-color: rgba(10, 10, 10, 0.95); border: 1px solid @edge; border-radius: 10px; }
+tooltip label { color: @fg; padding: 4px; }
+
+@media (prefers-color-scheme: light) {
+    window#waybar { color: #1A1A1A; }
+    #workspaces, #window, #clock, .modules-right {
+        background-color: rgba(250, 250, 250, 0.72);
+        border-color: rgba(0, 0, 0, 0.10);
+    }
+    #workspaces button { color: #6E6E6E; }
+    #workspaces button:hover { background-color: rgba(0, 0, 0, 0.06); color: #1A1A1A; }
+    #workspaces button.focused, #workspaces button.active,
+    #cpu.critical, #battery.critical:not(.charging) { background-color: #111111; color: #F5F5F5; }
+    #window, #mpris, #pulseaudio.muted, #network.disconnected { color: #6E6E6E; }
+    #mpris.playing, .modules-right .module, #clock { color: #1A1A1A; }
+    #cpu.warning, #memory.warning, #battery.warning, #battery.charging { color: #000000; }
+    .modules-right .module:hover { background-color: rgba(0, 0, 0, 0.08); }
+    tooltip { background-color: rgba(250, 250, 250, 0.96); border-color: rgba(0, 0, 0, 0.10); }
+    tooltip label { color: #1A1A1A; }
+}
+
+/* More contrast: opaque islands, solid edges. */
+@media (prefers-contrast: more) {
+    #workspaces, #window, #clock, .modules-right { background-color: #000000; border-color: #FFFFFF; }
+}

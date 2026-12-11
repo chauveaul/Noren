@@ -1,0 +1,4 @@
+#!/bin/sh
+# Git commit-msg hook: the subject needs a NORE key (scripts/check-commit-keys.sh).
+# Install once: ln -s ../../scripts/commit-msg .git/hooks/commit-msg
+exec "$(git rev-parse --show-toplevel)/scripts/check-commit-keys.sh" --message "$1"

@@ -112,6 +112,26 @@ def main():
         if d.name in BROKEN:
             cfg_err = 0
         ok = mods - na - unk
+        # The same config after `noren migrate` (no notch: the layout stays as written).
+        mig = subprocess.run([str(NOREN), "migrate", str(cfg_path), "--dry-run", "--no-notch"],
+                             capture_output=True, text=True)
+        migrated_ok = len(ok)
+        if mig.returncode == 0:
+            try:
+                mmods = modules(jsonc(mig.stdout))
+            except ValueError:
+                mmods = set()
+            tmp = ROOT / "target/corpus-migrated.jsonc"
+            tmp.write_text(mig.stdout)
+            v = subprocess.run([str(NOREN), "validate", str(tmp)], capture_output=True, text=True)
+            gone = set()
+            for l in (v.stdout + v.stderr).splitlines():
+                for pat in (r"`([^`]+)` isn't available on macOS", r"unknown module type `([^`]+)`"):
+                    mm = re.search(pat, l)
+                    if mm:
+                        gone.add(mm.group(1).split("#")[0])
+            migrated_ok = len(mmods - gone)
+        totals.update(migrated=migrated_ok)
         used.update(mods)
         unavailable.update(na)
         unknown.update(unk)
@@ -124,7 +144,8 @@ def main():
           "noren has and that work on macOS; the rest are compositor modules (sway/Hyprland/river)",
           "with a `niri/*`, `aerospace/*` or `yabai/*` counterpart, or Linux-only ones.", "",
           f"**{totals['configs']} configs**: {totals['ok']} of {totals['modules']} module uses run on macOS "
-          f"({100 * totals['ok'] / max(totals['modules'], 1):.0f} %); {totals['cfg_err']} config errors, "
+          f"({100 * totals['ok'] / max(totals['modules'], 1):.0f} %), "
+          f"{totals['migrated']} after `noren migrate` ({100 * totals['migrated'] / max(totals['modules'], 1):.0f} %); {totals['cfg_err']} config errors, "
           f"{totals['css_err']} style errors (missing `@import`ed theme files and rules GTK rejects too "
           "aren't counted).", "",
           "| Config | Modules | Run on macOS | Not on macOS | Config errors / warnings | Style errors / warnings | Note |",

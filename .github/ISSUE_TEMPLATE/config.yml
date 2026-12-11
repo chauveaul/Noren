@@ -1,5 +1,14 @@
-blank_issues_enabled: true
+blank_issues_enabled: false
 contact_links:
+  - name: Questions and help
+    url: https://github.com/chauveaul/Noren/discussions/categories/q-a
+    about: Setting something up, or not sure it's a bug? Ask in Discussions.
+  - name: Show your bar
+    url: https://github.com/chauveaul/Noren/discussions/categories/show-and-tell
+    about: Share your config and a screenshot.
   - name: Parity matrix
-    url: https://github.com/chauveaul/noren/blob/main/docs/parity.md
+    url: https://chauveaul.github.io/Noren/parity.html
     about: Check whether a waybar feature is already marked as a substitute or not possible.
+  - name: Security problem
+    url: https://github.com/chauveaul/Noren/security/advisories/new
+    about: Report vulnerabilities privately, not in an issue.

@@ -1,0 +1,33 @@
+/* minimal (NORE-521): text on nothing. No backgrounds or borders; what's inactive is dim, what
+ * needs you is bold. Pairs with any wallpaper that leaves the top edge quiet.
+ * `noren theme apply minimal`. */
+
+* {
+    font-family: "SF Mono", "JetBrainsMono Nerd Font", monospace;
+    font-size: 12px;
+    min-height: 0;
+}
+
+window#waybar { background: transparent; color: rgba(255, 255, 255, 0.92); }
+.modules-left, .modules-center, .modules-right { margin: 0 12px; }
+.module { padding: 0 7px; }
+
+#workspaces button { padding: 0 4px; color: rgba(255, 255, 255, 0.40); }
+#workspaces button.focused, #workspaces button.active { color: rgba(255, 255, 255, 0.95); font-weight: bold; }
+#workspaces button.urgent { color: #ff6b6b; }
+#window, #mpris, #pulseaudio.muted, #network.disconnected { color: rgba(255, 255, 255, 0.55); }
+#cpu.warning, #memory.warning, #battery.warning { font-weight: bold; }
+#cpu.critical, #battery.critical:not(.charging) { color: #ff6b6b; font-weight: bold; }
+
+tooltip { background-color: rgba(20, 20, 20, 0.92); border-radius: 6px; }
+tooltip label { color: #f0f0f0; padding: 4px; }
+
+@media (prefers-color-scheme: light) {
+    window#waybar { color: rgba(0, 0, 0, 0.88); }
+    #workspaces button { color: rgba(0, 0, 0, 0.35); }
+    #workspaces button.focused, #workspaces button.active { color: rgba(0, 0, 0, 0.92); }
+    #window, #mpris, #pulseaudio.muted, #network.disconnected { color: rgba(0, 0, 0, 0.50); }
+    #cpu.critical, #battery.critical:not(.charging), #workspaces button.urgent { color: #c4161c; }
+    tooltip { background-color: rgba(250, 250, 250, 0.95); }
+    tooltip label { color: #1a1a1a; }
+}

@@ -1,0 +1,62 @@
+/* native (NORE-521): looks like macOS's own menu bar. The system's vibrancy behind the whole
+ * bar, its font and colors (they follow light, dark and the accent color), and menu-bar-style
+ * highlights. `noren theme apply native`. */
+
+* {
+    font-family: "SF Pro Text", "Symbols Nerd Font", sans-serif;
+    font-size: 13px;
+    min-height: 0;
+}
+
+window#waybar {
+    background-color: transparent;
+    color: @theme_fg_color;
+    -noren-material: titlebar;
+}
+
+.modules-left, .modules-center, .modules-right { margin: 0 6px; }
+
+.module {
+    padding: 0 8px;
+    margin: 3px 0;
+    border-radius: 5px;
+    -noren-corner-curve: continuous;
+}
+.module:hover { background-color: alpha(@theme_fg_color, 0.12); }
+.module:active { background-color: alpha(@theme_fg_color, 0.20); }
+
+#workspaces button {
+    padding: 0 7px;
+    margin: 3px 1px;
+    border-radius: 5px;
+    color: alpha(@theme_fg_color, 0.55);
+}
+#workspaces button:hover { background-color: alpha(@theme_fg_color, 0.12); }
+#workspaces button.focused, #workspaces button.active {
+    color: @theme_selected_fg_color;
+    background-color: @theme_selected_bg_color;
+}
+#window { font-weight: 600; }
+#clock { font-feature-settings: "tnum"; }
+
+/* The system's orange and red, as the menu bar draws warnings. */
+#cpu.warning, #battery.warning { color: #ff9f0a; }
+#cpu.critical, #battery.critical:not(.charging) { color: #ff453a; }
+#pulseaudio.muted, #network.disconnected { color: alpha(@theme_fg_color, 0.45); }
+
+tooltip {
+    background-color: alpha(@theme_bg_color, 0.96);
+    border: 1px solid alpha(@theme_fg_color, 0.12);
+    border-radius: 8px;
+}
+tooltip label { color: @theme_fg_color; padding: 4px; }
+
+@media (prefers-color-scheme: light) {
+    #cpu.warning, #battery.warning { color: #c93400; }
+    #cpu.critical, #battery.critical:not(.charging) { color: #d70015; }
+}
+
+/* Reduce Transparency: an opaque bar, as the menu bar becomes. */
+@media (prefers-reduced-transparency: reduce) {
+    window#waybar { background-color: @theme_bg_color; -noren-material: none; }
+}

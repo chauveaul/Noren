@@ -250,6 +250,74 @@ impl Module for Cpu {
     }
 }
 
+// ---------- cpu_graph ----------
+
+/// `cpu_graph` (waybar's CpuGraph): total usage over time, from the same sampler as `cpu`
+/// (default every 5 s), with `.cpu-moderate` (> 30 %), `.cpu-high` (> 70 %) and
+/// `.cpu-intensive` (> 90 %). Options in [`crate::graph`].
+pub fn create_cpu_graph(config: &Value) -> Box<dyn Module> {
+    Box::new(CpuGraph {
+        graph: crate::graph::GraphConfig::from_config(config),
+        interval: Ticker::interval_from(config, 5.0),
+        tooltip: config
+            .get("tooltip")
+            .and_then(Value::as_bool)
+            .unwrap_or(true),
+    })
+}
+
+struct CpuGraph {
+    graph: crate::graph::GraphConfig,
+    interval: Duration,
+    tooltip: bool,
+}
+
+/// waybar's load classes for a total usage.
+pub fn cpu_graph_class(total: u16) -> Option<&'static str> {
+    match total {
+        t if t > 90 => Some("cpu-intensive"),
+        t if t > 70 => Some("cpu-high"),
+        t if t > 30 => Some("cpu-moderate"),
+        _ => None,
+    }
+}
+
+impl Module for CpuGraph {
+    fn run(self: Box<Self>, mut ctx: Ctx) -> BoxFuture {
+        Box::pin(async move {
+            let history = crate::graph::History::default();
+            let sub = cpu_sampler(self.interval);
+            let mut rx = sub.rx.clone();
+            loop {
+                tokio::select! {
+                    changed = rx.changed() => {
+                        if changed.is_err() {
+                            return;
+                        }
+                        let s = rx.borrow_and_update().clone();
+                        if s.usage.is_empty() {
+                            continue;
+                        }
+                        let total = s.usage[0];
+                        history.push(total as f64, self.graph.datapoints);
+                        ctx.publish(Content {
+                            visible: true,
+                            classes: cpu_graph_class(total).map(str::to_string).into_iter().collect(),
+                            tooltip: self.tooltip.then(|| TooltipContent {
+                                text: s.tooltip.clone(),
+                                markup: false,
+                            }),
+                            children: vec![crate::graph::widget(&history.values(), &self.graph)],
+                            ..Default::default()
+                        });
+                    }
+                    c = ctx.commands.recv() => if c.is_none() { return },
+                }
+            }
+        })
+    }
+}
+
 // ---------- memory ----------
 
 /// waybar's units, as a divisor of bytes.

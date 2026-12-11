@@ -131,24 +131,75 @@ fn module_types<'a>(key: &str, info: &'a OptionInfo) -> &'a [String] {
     }
 }
 
-/// noren's own per-module keys (ADR-008).
-const NOREN_MODULE_KEYS: &[(&str, &[&str])] = &[
-    ("network", &["essid-fallback", "essid-map"]),
-    ("temperature", &["sensor", "aggregate"]),
+/// noren's own per-module keys (ADR-008), with what they do: shown by editors through the
+/// schema and in the generated module pages (scripts/gen-docs.py).
+const NOREN_MODULE_KEYS: &[(&str, &[(&str, &str)])] = &[
+    (
+        "network",
+        &[
+            (
+                "essid-fallback",
+                "What `{essid}` shows when macOS hides the Wi-Fi name (no Location permission). Default `Wi-Fi`.",
+            ),
+            (
+                "essid-map",
+                "Names networks by their gateway's MAC address (`{\"aa:bb:cc:dd:ee:ff\": \"Home\"}`), which needs no permission.",
+            ),
+        ],
+    ),
+    (
+        "temperature",
+        &[
+            (
+                "sensor",
+                "Sensor name or glob, or a list of them (`noren sensors` lists the names). Replaces waybar's hwmon paths.",
+            ),
+            (
+                "aggregate",
+                "How several matching sensors combine: `max` (default), `avg` or `min`.",
+            ),
+        ],
+    ),
     (
         "tray",
         &[
-            "show-system-items",
-            "icons",
-            "ignore",
-            "order",
-            "icon-interval",
-            "chooser",
-            "chooser-position",
+            (
+                "show-system-items",
+                "macOS's own extras to show (`com.apple.menuextra.*` identifiers); hidden by default since noren's modules cover them.",
+            ),
+            (
+                "icons",
+                "`false`: no screen capture, items show as names (no Screen Recording needed).",
+            ),
+            ("ignore", "Items to hide: bundle ids, keys, titles or descriptions."),
+            ("order", "Items to put first, in this order: bundle ids or keys."),
+            (
+                "icon-interval",
+                "Seconds between icon recaptures while nothing moves. Default 10.",
+            ),
+            (
+                "chooser",
+                "The \"⋯\" menu listing every extra, to show, hide or open each. Default `true`.",
+            ),
+            ("chooser-position", "Where the chooser sits: `end` (default) or `start`."),
         ],
     ),
+    (
+        "cpu_graph",
+        &[("height", "The graph's height in points (waybar fills the bar's). Default 16.")],
+    ),
+    (
+        "custom-graph",
+        &[("height", "The graph's height in points (waybar fills the bar's). Default 16.")],
+    ),
     // waybar options its man pages leave out.
-    ("clock", &["calendar"]),
+    (
+        "clock",
+        &[(
+            "calendar",
+            "The calendar tooltip's settings (`mode`, `weeks-pos`, `on-scroll`, `format`), as in waybar's wiki.",
+        )],
+    ),
 ];
 
 /// Click, scroll and state-format keys: `on-click-right`, `on-double-click-middle`,
@@ -527,11 +578,13 @@ fn validate_module(
     loc: &str,
     out: &mut Vec<Diagnostic>,
 ) {
-    let extra: &[&str] = NOREN_MODULE_KEYS
+    // `custom-graph/load` looks up `custom-graph`.
+    let base = noren_kind(kind).unwrap_or(kind);
+    let extra: Vec<&str> = NOREN_MODULE_KEYS
         .iter()
-        .find(|(k, _)| *k == kind)
-        .map(|(_, keys)| *keys)
-        .unwrap_or(&[]);
+        .find(|(k, _)| *k == base)
+        .map(|(_, keys)| keys.iter().map(|(k, _)| *k).collect())
+        .unwrap_or_default();
     for (k, v) in cfg {
         let info = table.and_then(|t| t.options.get(k));
         if let Some(info) = info {
@@ -714,8 +767,8 @@ pub fn json_schema() -> Value {
         }
         let base = kind.strip_suffix("/<name>").unwrap_or(kind);
         if let Some((_, keys)) = NOREN_MODULE_KEYS.iter().find(|(k, _)| *k == base) {
-            for k in *keys {
-                props.insert(k.to_string(), json!({}));
+            for (k, description) in *keys {
+                props.insert(k.to_string(), json!({ "description": description }));
             }
         }
         let schema = if base == "group" {

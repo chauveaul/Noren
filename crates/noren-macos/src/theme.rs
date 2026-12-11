@@ -94,6 +94,20 @@ fn to_rgba(c: &NSColor) -> Option<Rgba> {
     })
 }
 
+/// `NOREN_APPEARANCE=dark|light` pins noren's appearance, whatever the system's: for trying a
+/// theme in the other mode, and the gallery screenshots (NORE-522). Call before reading colors.
+pub fn apply_appearance_override(mtm: MainThreadMarker) {
+    let name = match std::env::var("NOREN_APPEARANCE").as_deref() {
+        // SAFETY: the appearance name constants are valid NSStrings.
+        Ok("dark") => unsafe { NSAppearanceNameDarkAqua },
+        // SAFETY: as above.
+        Ok("light") => unsafe { NSAppearanceNameAqua },
+        _ => return,
+    };
+    let app = NSApplication::sharedApplication(mtm);
+    app.setAppearance(NSAppearance::appearanceNamed(name).as_deref());
+}
+
 /// Dark or light, from the app's effective appearance.
 pub fn scheme(mtm: MainThreadMarker) -> ColorScheme {
     let app = NSApplication::sharedApplication(mtm);

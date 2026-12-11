@@ -8,12 +8,11 @@ this page is the short list of things you'd trip over while daily-driving the ba
 
 | Limit | What you see | Lifted by |
 |---|---|---|
-| Module types not built yet (M4 in progress; `niri/language`, `temperature`, `backlight`, `bluetooth`, `upower`, the small system modules, `mpris`, `wlr/taskbar`, `image`, the WM backends, `mpd`, `cava` and `cffi` are done): the graphs, … They're registered, so configs naming them validate. | The module shows its type name (`mpris`) as a placeholder label. | M4. |
 | Group drawers ignore `always-visible-class`. | Children with that class stay inside the drawer. | Not scheduled. |
 | No `.drawer-leader` node. | With `hide-leader-when-expanded`, the leader is hidden directly instead of sliding out of a revealer. Selectors on `.drawer-leader` match nothing. | Not scheduled. |
-| Module menus (`menu`, `menu-file`, `menu-actions`). | Ignored. | M4 (NORE-250). |
 | Stage Manager hasn't been tried with the bar. | Turning it on rearranges every window, so it's a manual check; its strip is on the left edge, so no conflict is expected at the top. | M5 (NORE-98, manual). |
-| The Wi-Fi name needs Location. | A bare `noren` binary can't ask, so `{essid}` shows `essid-fallback` with `.essid-unavailable`. `scripts/bundle.sh` builds a `Noren.app` that asks once, as long as Location Services is on. Signed ad-hoc, its grants (Location, Accessibility, Screen Recording) reset whenever it's rebuilt; `scripts/signing-cert.sh` makes a local self-signed certificate that `bundle.sh` then signs with, which keeps them. `noren doctor` shows the state. | M5: a Developer ID signature keeps the grants across updates (ADR-007). |
+| The Wi-Fi name needs Location. | A bare `noren` binary can't ask, so `{essid}` shows `essid-fallback` with `.essid-unavailable` and `.no-permission`. `Noren.app` asks once, as long as Location Services is on. Grants survive rebuilds and updates when the app is signed with the local certificate (`scripts/signing-cert.sh`; the cask re-signs with it). | Developer ID signing makes the certificate step unnecessary (NORE-491, needs an Apple Developer account). |
+| Releases aren't notarized. | Gatekeeper warns about the DMG; the Homebrew cask is unaffected. The pipeline is ready (`cargo xtask dist --notarize`, `.github/workflows/release.yml`) and runs once the Developer ID secrets exist. | NORE-491/492. |
 
 ## Different on macOS (by design)
 

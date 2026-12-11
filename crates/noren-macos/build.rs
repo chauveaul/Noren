@@ -13,6 +13,12 @@ fn main() {
         .args([
             "clang",
             "-dynamiclib",
+            // Loaded into a system process at runtime: both architectures, whatever the
+            // target (NORE-489).
+            "-arch",
+            "arm64",
+            "-arch",
+            "x86_64",
             "-fobjc-arc",
             "-O2",
             "-mmacosx-version-min=13.0",
@@ -42,10 +48,18 @@ fn tap() {
     let obj = dir.join("noren-tap.o");
     let obj_log = dir.join("noren-oslog.o");
     let lib = dir.join("libnoren_tap.a");
+    // Linked into noren itself: the target's architecture (a universal build compiles once
+    // per target, NORE-489).
+    let arch = match std::env::var("CARGO_CFG_TARGET_ARCH").as_deref() {
+        Ok("x86_64") => "x86_64",
+        _ => "arm64",
+    };
     let compile = |src: &str, obj: &PathBuf| {
         Command::new("xcrun")
             .args([
                 "clang",
+                "-arch",
+                arch,
                 "-c",
                 "-fobjc-arc",
                 "-O2",

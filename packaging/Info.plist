@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Noren.app's Info.plist (NORE-488). `cargo xtask bundle` fills in @SHORT_VERSION@ (numbers
+     only, as macOS requires: 1.0.0 for 1.0.0-rc.1) and @VERSION@ (the full one). Usage strings
+     explain each permission macOS asks about (docs/permissions.md); a test checks they're all
+     here. -->
+<plist version="1.0">
+<dict>
+  <key>CFBundleIdentifier</key><string>io.github.chauveaul.noren</string>
+  <key>CFBundleName</key><string>Noren</string>
+  <key>CFBundleDisplayName</key><string>Noren</string>
+  <key>CFBundleExecutable</key><string>noren</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
+  <key>CFBundleDevelopmentRegion</key><string>en</string>
+  <key>CFBundleLocalizations</key><array><string>en</string><string>fr</string></array>
+  <key>CFBundleShortVersionString</key><string>@SHORT_VERSION@</string>
+  <key>CFBundleVersion</key><string>@SHORT_VERSION@</string>
+  <key>NorenVersion</key><string>@VERSION@</string>
+  <key>CFBundleIconFile</key><string>Noren</string>
+  <key>CFBundleIconName</key><string>Noren</string>
+  <key>LSMinimumSystemVersion</key><string>13.0</string>
+  <key>LSApplicationCategoryType</key><string>public.app-category.utilities</string>
+  <!-- An agent: no Dock icon, no menu bar of its own. -->
+  <key>LSUIElement</key><true/>
+  <key>NSHighResolutionCapable</key><true/>
+  <key>NSHumanReadableCopyright</key><string>MIT License. A waybar-compatible status bar for macOS.</string>
+  <key>NSLocationUsageDescription</key><string>noren shows your Wi-Fi network name, which macOS treats as location data. It never reads your position.</string>
+  <key>NSLocationWhenInUseUsageDescription</key><string>noren shows your Wi-Fi network name, which macOS treats as location data. It never reads your position.</string>
+  <key>NSLocationAlwaysAndWhenInUseUsageDescription</key><string>noren shows your Wi-Fi network name, which macOS treats as location data. It never reads your position.</string>
+  <key>NSAudioCaptureUsageDescription</key><string>noren's cava module draws a spectrum of the audio your Mac is playing. Nothing is recorded or saved.</string>
+  <key>NSBluetoothAlwaysUsageDescription</key><string>noren shows Bluetooth status and connected devices' batteries in the bar (the bluetooth and upower modules).</string>
+  <key>NSAppleEventsUsageDescription</key><string>Your bar's scripts (custom modules, on-click commands) can ask other apps for information, such as the song Music is playing.</string>
+</dict>
+</plist>

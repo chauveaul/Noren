@@ -6,7 +6,7 @@ Legend: ✅ same behavior · 🔁 macOS substitute · ➕ noren extension · ❌
 
 This matrix is the definition of done for 1.0: every ✅ and 🔁 row works, every ❌ row is documented.
 
-**1830 rows:** 813 ✅ · 356 🔁 · 52 ➕ · 609 ❌ (70 module pages, 1139 module options, 39 bar options).
+**1832 rows:** 813 ✅ · 356 🔁 · 54 ➕ · 609 ❌ (70 module pages, 1139 module options, 39 bar options).
 
 ## Bar options (waybar(5))
 
@@ -56,16 +56,18 @@ This matrix is the definition of done for 1.0: every ✅ and 🔁 row works, eve
 
 | Item | Status | Notes |
 |---|---|---|
-| -c, --config <path> | ✅ |  |
-| -s, --style <path> | ✅ |  |
-| -l, --log-level <level> | ✅ | trace/debug/info/warning/error/critical/off accepted verbatim |
-| -b, --bar <id> | ✅ |  |
+| -c, --config &lt;path&gt; | ✅ |  |
+| -s, --style &lt;path&gt; | ✅ |  |
+| -l, --log-level &lt;level&gt; | ✅ | trace/debug/info/warning/error/critical/off accepted verbatim |
+| -b, --bar &lt;id&gt; | ✅ |  |
 | -v, --version | ✅ | `-V` is also accepted |
 | -h, --help | ✅ |  |
-| `noren msg …` | ➕ | socket IPC (docs/ipc.md): version, protocol, reload, toggle/show/hide, set-mode, signal N, update [module], set <module> <json>, action, list (with updates per minute), state, inspect, subscribe, debug on\|off, screenshot <png> |
+| `noren msg …` | ➕ | socket IPC (docs/ipc.md): version, protocol, reload, toggle/show/hide, set-mode, signal N, update [module], set &lt;module&gt; &lt;json&gt;, action, list (with updates per minute), state, inspect, subscribe, debug on\|off, screenshot &lt;png&gt; |
 | `noren validate [path] [--strict]` | ➕ | config (with includes) and style diagnostics; exit 1 on errors |
 | `noren print-default-config`, `print-default-style`, `print-schema` | ➕ | bundled defaults and the config's JSON Schema |
 | `noren doctor` | ➕ | what noren sees: files, socket, PATH for commands, login item, each permission the config's modules need, logs and the last crash report, displays |
+| `noren migrate [src] [-o file] [--dry-run|--diff]` | ➕ | converts a Linux waybar config: compositor modules → niri/*, Linux commands → macOS, the notch; keeps comments |
+| `noren check-update` | ➕ | asks GitHub for a newer release when you run it; noren never checks on its own |
 | `noren permissions [open <name>]` | ➕ | the permissions the config's modules need and their state; `open` jumps to the System Settings pane |
 | `noren completions <shell>` | ➕ | bash, zsh, fish, elvish, powershell |
 | `noren login-item enable|disable|status` | ➕ | LaunchAgent with crash restart |
@@ -145,9 +147,9 @@ Config name is what goes in `modules-left` etc.; the man page is `waybar-<page>(
 | `cffi/<name>` | [cffi](#cffi) | 🔁 | noren's own C ABI (ADR-006, docs/plugins.md): plugins return custom-style JSON instead of GTK widgets; `module_path` and config entries as in waybar; waybar CFFI binaries can't load |  | 2 | 0 |
 | `clock` | [clock](#clock) | ✅ | jiff + the system tzdb (`/usr/share/zoneinfo`); day/month names from the locale; refreshes on wake and time zone or clock changes |  | 38 | 1 |
 | `cpu` | [cpu](#cpu) | 🔁 | host_processor_info (usage) + IOReport (frequency); see docs/spikes/sensors.md |  | 21 | 1 |
-| `cpu_graph` | [cpu-graph](#cpu-graph) | ✅ | same sampler as `cpu`; drawn with CAShapeLayer |  | 13 | 4 |
+| `cpu_graph` | [cpu-graph](#cpu-graph) | ✅ | same sampler as `cpu`; the graph is an SVG tinted with the CSS `color`; noren's `height` sets its size |  | 13 | 4 |
 | `custom/<name>` | [custom](#custom) | ✅ | exec / exec-if / return-type json unchanged; `signal` via `noren msg signal N` |  | 32 | 3 |
-| `custom-graph/<name>` | [custom-graph](#custom-graph) | ✅ | script output, drawn with CAShapeLayer |  | 24 | 3 |
+| `custom-graph/<name>` | [custom-graph](#custom-graph) | ✅ | script output (`percentage`, or the first line's number); drawn as a tinted SVG; noren's `height` sets its size |  | 24 | 3 |
 | `disk` | [disk](#disk) | 🔁 | statfs(2); `path` works unchanged, Linux-only fields fall back |  | 26 | 1 |
 | `dwl/tags` | [dwl-tags](#dwl-tags) | ❌ | dwl is a Wayland compositor | use `niri/*` (makiwm), or noren's `aerospace/*` / `yabai/*` modules | 5 | 6 |
 | `dwl/window` | [dwl-window](#dwl-window) | ❌ | dwl is a Wayland compositor | use `niri/*` (makiwm), or noren's `aerospace/*` / `yabai/*` modules | 20 | 1 |
@@ -309,7 +311,7 @@ Format replacements: `{capacity}` 🔁, `{power}` 🔁, `{icon}` 🔁, `{time}` 
 
 Notes: `{cycles}`: AppleSmartBattery `CycleCount` (waybar documents it as Linux-only)
 
-CSS: `#battery`, `#battery.<status>`, `#battery.<state>`, `#battery.<status>.<state>`, `window#waybar.battery-<state>` (✅)
+CSS: `#battery`, `#battery.&lt;status&gt;`, `#battery.&lt;state&gt;`, `#battery.&lt;status&gt;.&lt;state&gt;`, `window#waybar.battery-&lt;state&gt;` (✅)
 
 ### bluetooth
 
@@ -448,13 +450,13 @@ CSS: `#bluetooth`, `#bluetooth.disabled`, `#bluetooth.off`, `#bluetooth.on`, `#b
 | `days` | string |  | ✅ |  |
 | `weeks` | string | *{:%U}* | ✅ |  |
 | `weekdays` | string |  | ✅ |  |
-| `today` | string | *<b><u>{}</u></b>* | ✅ |  |
+| `today` | string | *&lt;b&gt;&lt;u&gt;{}&lt;/u&gt;&lt;/b&gt | ✅ |  |
 | `tz_up` | Switch to the next provided time zone |  | ✅ |  |
 | `tz_down` | Switch to the previously provided time zone |  | ✅ |  |
 | `shift_up` | Switch to the next calendar month/year |  | ✅ |  |
 | `shift_down` | Switch to the previous calendar month/year |  | ✅ |  |
 | `shift_reset` | Reset the calendar shift back to the current month/year |  | ✅ |  |
-| `exec <cmd>` | Execute the specified command |  | ✅ |  |
+| `exec &lt;cmd&gt;` | Execute the specified command |  | ✅ |  |
 
 CSS: `#clock` (✅)
 
@@ -482,8 +484,8 @@ CSS: `#clock` (✅)
 | `smooth-scrolling-threshold` | double |  | 🔁 | default 10 pt for trackpads (waybar: 0) |
 | `tooltip` | bool | true | ✅ |  |
 | `tooltip-format` | string |  | ✅ |  |
-| `format-<state>` | string |  | ✅ |  |
-| `tooltip-format-<state>` | string |  | ✅ |  |
+| `format-&lt;state&gt;` | string |  | ✅ |  |
+| `tooltip-format-&lt;state&gt;` | string |  | ✅ |  |
 | `expand` | bool | false | ✅ |  |
 
 Format replacements: `{load}` 🔁, `{load1}` 🔁, `{load5}` 🔁, `{load15}` 🔁, `{usage}` 🔁, `{usage*{n}` 🔁, `{avg_frequency}` 🔁, `{max_frequency}` 🔁, `{min_frequency}` 🔁, `{icon}` 🔁, `{icon*{n}` 🔁, `{icons}` 🔁
@@ -494,7 +496,7 @@ CSS: `#cpu` (✅)
 
 ### cpu-graph
 
-**✅** same sampler as `cpu`; drawn with CAShapeLayer
+**✅** same sampler as `cpu`; the graph is an SVG tinted with the CSS `color`; noren's `height` sets its size
 
 | Option | Type | Default | Status | Notes |
 |---|---|---|---|---|
@@ -555,11 +557,11 @@ CSS: `#cpu_graph`, `.cpu-intensive`, `.cpu-high`, `.cpu-moderate` (✅)
 
 Format replacements: `{}` ✅, `{text}` ✅, `{alt}` ✅, `{percentage}` ✅, `{icon}` ✅
 
-CSS: `#custom-<name>`, `#custom-<name>.<class>`, `<class>* can be set by the script. For more information see *return-type` (✅)
+CSS: `#custom-&lt;name&gt;`, `#custom-&lt;name&gt;.&lt;class&gt;`, `&lt;class&gt;* can be set by the script. For more information see *return-type` (✅)
 
 ### custom-graph
 
-**✅** script output, drawn with CAShapeLayer
+**✅** script output (`percentage`, or the first line's number); drawn as a tinted SVG; noren's `height` sets its size
 
 | Option | Type | Default | Status | Notes |
 |---|---|---|---|---|
@@ -590,7 +592,7 @@ CSS: `#custom-<name>`, `#custom-<name>.<class>`, `<class>* can be set by the scr
 
 Format replacements: `{text}` ✅, `{alt}` ✅, `{percentage}` ✅
 
-CSS: `#custom-graph-<name>`, `#custom-graph-<name>.<class>`, `<class>* can be set by the script. For more information see *return-type` (✅)
+CSS: `#custom-graph-&lt;name&gt;`, `#custom-graph-&lt;name&gt;.&lt;class&gt;`, `&lt;class&gt;* can be set by the script. For more information see *return-type` (✅)
 
 ### disk
 
@@ -745,16 +747,16 @@ CSS: `#gps` (✅)
 | Option | Type | Default | Status | Notes |
 |---|---|---|---|---|
 | `format` | string | {} | ❌ | module unavailable (Hyprland IPC) |
-| `format-<lang>` | string |  | ❌ | module unavailable (Hyprland IPC) |
-| `format-<lang>-<variant>` | string |  | ❌ | module unavailable (Hyprland IPC) |
+| `format-&lt;lang&gt;` | string |  | ❌ | module unavailable (Hyprland IPC) |
+| `format-&lt;lang&gt;-&lt;variant&gt;` | string |  | ❌ | module unavailable (Hyprland IPC) |
 | `keyboard-name` | string |  | ❌ | module unavailable (Hyprland IPC) |
 | `menu` | string |  | ❌ | module unavailable (Hyprland IPC) |
 | `menu-file` | string |  | ❌ | module unavailable (Hyprland IPC) |
 | `menu-actions` | array |  | ❌ | module unavailable (Hyprland IPC) |
 | `tooltip` | boolean | true | ❌ | module unavailable (Hyprland IPC) |
 | `tooltip-format` | string | {long} | ❌ | module unavailable (Hyprland IPC) |
-| `tooltip-format-<lang>` | string |  | ❌ | module unavailable (Hyprland IPC) |
-| `tooltip-format-<lang>-<variant>` | string |  | ❌ | module unavailable (Hyprland IPC) |
+| `tooltip-format-&lt;lang&gt;` | string |  | ❌ | module unavailable (Hyprland IPC) |
+| `tooltip-format-&lt;lang&gt;-&lt;variant&gt;` | string |  | ❌ | module unavailable (Hyprland IPC) |
 | `expand` | bool | false | ❌ | module unavailable (Hyprland IPC) |
 
 Format replacements: `{short}` ❌, `{shortDescription}` ❌, `{long}` ❌, `{variant}` ❌
@@ -789,7 +791,7 @@ CSS: `#language` (❌)
 | `menu-actions` | array |  | ❌ | module unavailable (Hyprland IPC) |
 | `expand` | bool | false | ❌ | module unavailable (Hyprland IPC) |
 
-CSS: `#submap`, `#submap.<name>` (❌)
+CSS: `#submap`, `#submap.&lt;name&gt;` (❌)
 
 ### hyprland-window
 
@@ -1037,7 +1039,7 @@ CSS: `#load` (✅)
 | Option | Type | Default | Status | Notes |
 |---|---|---|---|---|
 | `format` | string | {} | ❌ | module unavailable (MangoWC is a Wayland compositor) |
-| `format-<mode>` | string |  | ❌ | module unavailable (MangoWC is a Wayland compositor) |
+| `format-&lt;mode&gt;` | string |  | ❌ | module unavailable (MangoWC is a Wayland compositor) |
 | `menu` | string |  | ❌ | module unavailable (MangoWC is a Wayland compositor) |
 | `menu-file` | string |  | ❌ | module unavailable (MangoWC is a Wayland compositor) |
 | `menu-actions` | array |  | ❌ | module unavailable (MangoWC is a Wayland compositor) |
@@ -1054,8 +1056,8 @@ CSS: `#keymode` (❌)
 | Option | Type | Default | Status | Notes |
 |---|---|---|---|---|
 | `format` | string | {} | ❌ | module unavailable (MangoWC is a Wayland compositor) |
-| `format-<lang>` | string |  | ❌ | module unavailable (MangoWC is a Wayland compositor) |
-| `format-<lang>-<variant>` | string |  | ❌ | module unavailable (MangoWC is a Wayland compositor) |
+| `format-&lt;lang&gt;` | string |  | ❌ | module unavailable (MangoWC is a Wayland compositor) |
+| `format-&lt;lang&gt;-&lt;variant&gt;` | string |  | ❌ | module unavailable (MangoWC is a Wayland compositor) |
 | `menu` | string |  | ❌ | module unavailable (MangoWC is a Wayland compositor) |
 | `menu-file` | string |  | ❌ | module unavailable (MangoWC is a Wayland compositor) |
 | `menu-actions` | array |  | ❌ | module unavailable (MangoWC is a Wayland compositor) |
@@ -1072,7 +1074,7 @@ CSS: `#language` (❌)
 | Option | Type | Default | Status | Notes |
 |---|---|---|---|---|
 | `format` | string | {} | ❌ | module unavailable (MangoWC is a Wayland compositor) |
-| `format-<symbol>` | string | *none* | ❌ | module unavailable (MangoWC is a Wayland compositor) |
+| `format-&lt;symbol&gt;` | string | *none* | ❌ | module unavailable (MangoWC is a Wayland compositor) |
 | `expand` | bool | false | ❌ | module unavailable (MangoWC is a Wayland compositor) |
 
 Format replacements: `{symbol}` ❌
@@ -1301,8 +1303,8 @@ CSS: `#network`, `#network.disconnected`, `#network.disabled`, `#network.linked`
 | Option | Type | Default | Status | Notes |
 |---|---|---|---|---|
 | `format` | string | {} | ✅ |  |
-| `format-<lang>` | string |  | ✅ |  |
-| `format-<lang>-<variant>` | string |  | ✅ |  |
+| `format-&lt;lang&gt;` | string |  | ✅ |  |
+| `format-&lt;lang&gt;-&lt;variant&gt;` | string |  | ✅ |  |
 | `menu` | string |  | ✅ |  |
 | `menu-file` | string |  | ✅ |  |
 | `menu-actions` | array |  | ✅ |  |
@@ -1507,7 +1509,7 @@ CSS: `#layout` (❌)
 | `menu-actions` | array |  | ❌ | module unavailable (river is a Wayland compositor) |
 | `expand` | bool | false | ❌ | module unavailable (river is a Wayland compositor) |
 
-CSS: `#mode`, `#mode.<mode>` (❌)
+CSS: `#mode`, `#mode.&lt;mode&gt;` (❌)
 
 ### river-tags
 
@@ -1808,7 +1810,7 @@ CSS: `#temperature`, `#temperature.warning`, `#temperature.critical` (✅)
 | `orders` | object |  | 🔁 |  |
 | `ignore-list` | array |  | 🔁 |  |
 
-CSS: `#tray`, `#tray > .passive* for icons with status *Passive`, `#tray > .active* for icons with status *Active`, `#tray > .needs-attention* for icons with status *NeedsAttention` (✅)
+CSS: `#tray`, `#tray &gt; .passive* for icons with status *Passive`, `#tray &gt; .active* for icons with status *Active`, `#tray &gt; .needs-attention* for icons with status *NeedsAttention` (✅)
 
 ### umbriel-layout
 
@@ -1817,7 +1819,7 @@ CSS: `#tray`, `#tray > .passive* for icons with status *Passive`, `#tray > .acti
 | Option | Type | Default | Status | Notes |
 |---|---|---|---|---|
 | `format` | string | {} | ❌ | module unavailable (umbriel is a Wayland compositor) |
-| `format-<layout>` | string | *none* | ❌ | module unavailable (umbriel is a Wayland compositor) |
+| `format-&lt;layout&gt;` | string | *none* | ❌ | module unavailable (umbriel is a Wayland compositor) |
 | `expand` | bool | false | ❌ | module unavailable (umbriel is a Wayland compositor) |
 
 Format replacements: `{layout}` ❌
@@ -2088,7 +2090,7 @@ CSS: `#wwan` (❌)
 | tray: `ignore`, `order` | hide extras (bundle id, key, title or description); put some first |
 | tray: `chooser`, `chooser-position` | a "⋯" button (`.tray-chooser`, at the `end` or `start` of the tray) with a menu to show, hide or open every extra (picks saved in ~/Library/Application Support/noren/tray.json); short of room, icons drop out before whole modules |
 | pulseaudio/wireplumber: `.no-volume` | devices without software volume (HDMI, some USB DACs) |
-| `noren audio …` | volume [+5%\|-5%\|40%], mute [toggle\|on\|off], source volume/mute, list, set-default <device> [--input], menu [--input]: CoreAudio directly, bar or not |
+| `noren audio …` | volume [+5%\|-5%\|40%], mute [toggle\|on\|off], source volume/mute, list, set-default &lt;device&gt; [--input], menu [--input]: CoreAudio directly, bar or not |
 | workspaces: `workspace-taskbar.show-label` | keep the workspace label next to the app icons |
 | clock/controlcenter actions | open Notification Center / Control Center (AXPress on system extras) |
 | module `aerospace/workspaces`, `aerospace/window`, `aerospace/mode` | AeroSpace through its CLI, rendered like `niri/*` (docs/window-managers.md) |
@@ -2102,8 +2104,8 @@ CSS: `#wwan` (❌)
 | CSS image sources `sf:<symbol>`, `app:<bundle id or path>` | SF Symbols tinted with `color`, application icons; SVG files render at the display scale |
 | bar: `autohide` | hidden until the pointer touches the bar's screen edge (150 ms to show, 600 ms to hide) |
 | transparent gaps | with a transparent window and main box, clicks between modules go to the windows below |
-| CSS `@media (prefers-color-scheme: dark|light)` | follows the system appearance live, alongside style-dark.css / style-light.css |
-| CSS `@media (prefers-reduced-motion | prefers-contrast | prefers-reduced-transparency)` | follow Accessibility → Display (Reduce motion, Increase contrast, Reduce transparency) live |
+| CSS `@media (prefers-color-scheme: dark\|light)` | follows the system appearance live, alongside style-dark.css / style-light.css |
+| CSS `@media (prefers-reduced-motion \| prefers-contrast \| prefers-reduced-transparency)` | follow Accessibility → Display (Reduce motion, Increase contrast, Reduce transparency) live |
 | VoiceOver | each module, workspace button and tray item is an accessibility element (text, tooltip, frame; buttons press like a click) |
 | `NOREN_LANG`, system languages | noren's own messages (permissions, tray hints) in English or French |
 | config and plugin file checks | files other users can write are refused or warned about (docs/security.md) |

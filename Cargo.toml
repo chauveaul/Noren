@@ -1,11 +1,11 @@
 [workspace]
-members = ["crates/*", "spikes/notch", "spikes/render", "spikes/tray", "spikes/sensors"]
+members = ["crates/*", "xtask", "spikes/notch", "spikes/render", "spikes/tray", "spikes/sensors"]
 exclude = ["fuzz"]
 default-members = ["crates/*"]
 resolver = "2"
 
 [workspace.package]
-version = "0.0.3"
+version = "1.0.0-rc.1"
 description = "A waybar-compatible status bar for macOS"
 authors = ["chauveaul"]
 license = "MIT"

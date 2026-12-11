@@ -1,7 +1,7 @@
 # Recipes (NORE-412)
 
 Ready-made `custom` modules and config patterns. The scripts are in
-[`examples/scripts/`](../examples/scripts): POSIX `sh` with macOS's own tools, each printing
+[`examples/scripts/`](https://github.com/chauveaul/Noren/tree/main/examples/scripts): POSIX `sh` with macOS's own tools, each printing
 one line of waybar JSON (`text`, `tooltip`, `class`, `alt`, sometimes `percentage`). They print
 nothing when what they watch isn't there, which hides the module. Copy the ones you want, and
 `_lib.sh` with them:

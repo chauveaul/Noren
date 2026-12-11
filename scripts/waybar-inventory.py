@@ -33,9 +33,9 @@ MODULES = {
     "cava": (SUB, "raw frontend only: a CoreAudio process tap (macOS 14.2+, inside Noren.app, System Audio Recording permission) + a built-in FFT with cava's smoothing; `method`/`source`/`sample_*`/`cava_config`/`raw_target` and the GLSL frontend don't apply; `input_delay` defaults to 0", ""),
     "cffi": (SUB, "noren's own C ABI (ADR-006, docs/plugins.md): plugins return custom-style JSON instead of GTK widgets; `module_path` and config entries as in waybar; waybar CFFI binaries can't load", ""),
     "clock": (SAME, "jiff + the system tzdb (`/usr/share/zoneinfo`); day/month names from the locale; refreshes on wake and time zone or clock changes", ""),
-    "cpu-graph": (SAME, "same sampler as `cpu`; drawn with CAShapeLayer", ""),
+    "cpu-graph": (SAME, "same sampler as `cpu`; the graph is an SVG tinted with the CSS `color`; noren's `height` sets its size", ""),
     "cpu": (SUB, "host_processor_info (usage) + IOReport (frequency); see docs/spikes/sensors.md", ""),
-    "custom-graph": (SAME, "script output, drawn with CAShapeLayer", ""),
+    "custom-graph": (SAME, "script output (`percentage`, or the first line's number); drawn as a tinted SVG; noren's `height` sets its size", ""),
     "custom": (SAME, "exec / exec-if / return-type json unchanged; `signal` via `noren msg signal N`", ""),
     "disk": (SUB, "statfs(2); `path` works unchanged, Linux-only fields fall back", ""),
     "dwl-tags": (NO, "dwl is a Wayland compositor", WM_ALT),
@@ -248,6 +248,8 @@ CLI = [
     ("`noren validate [path] [--strict]`", EXT, "config (with includes) and style diagnostics; exit 1 on errors"),
     ("`noren print-default-config`, `print-default-style`, `print-schema`", EXT, "bundled defaults and the config's JSON Schema"),
     ("`noren doctor`", EXT, "what noren sees: files, socket, PATH for commands, login item, each permission the config's modules need, logs and the last crash report, displays"),
+    ("`noren migrate [src] [-o file] [--dry-run|--diff]`", EXT, "converts a Linux waybar config: compositor modules → niri/*, Linux commands → macOS, the notch; keeps comments"),
+    ("`noren check-update`", EXT, "asks GitHub for a newer release when you run it; noren never checks on its own"),
     ("`noren permissions [open <name>]`", EXT, "the permissions the config's modules need and their state; `open` jumps to the System Settings pane"),
     ("`noren completions <shell>`", EXT, "bash, zsh, fish, elvish, powershell"),
     ("`noren login-item enable|disable|status`", EXT, "LaunchAgent with crash restart"),
@@ -351,7 +353,11 @@ EXTENSIONS = [
 
 
 def esc(s):
-    return (s or "").replace("|", "\\|").replace("\n", " ").strip()
+    """Table-safe: pipes escaped, one line, `<word>` outside code spans kept as text."""
+    parts = (s or "").replace("|", "\\|").replace("\n", " ").strip().split("`")
+    for i in range(0, len(parts), 2):
+        parts[i] = parts[i].replace("<", "&lt;").replace(">", "&gt;")
+    return "`".join(parts)
 
 
 def classify_option(page, opt):
@@ -473,7 +479,8 @@ def main(waybar_dir):
         for item, st, note in rows:
             count(st)
             inventory[key].append({"item": item, "status": st, "note": note})
-            w(f"| {item if item.startswith('`') else '`' + item + '`' if title == 'Bar-level CSS nodes' else item} | {st} | {esc(note)} |")
+            shown = item if item.startswith('`') else '`' + item + '`' if title == 'Bar-level CSS nodes' else esc(item)
+            w(f"| {shown} | {st} | {esc(note)} |")
         w("")
 
     # Module overview
@@ -554,7 +561,7 @@ def main(waybar_dir):
     for item, note in EXTENSIONS:
         count(EXT)
         inventory["extensions"].append({"item": item, "status": EXT, "note": note})
-        w(f"| {item} | {esc(note)} |")
+        w(f"| {esc(item)} | {esc(note)} |")
     w("")
 
     total = sum(counts.values())

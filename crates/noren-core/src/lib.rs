@@ -11,6 +11,7 @@ pub mod layout;
 pub mod module;
 pub mod output;
 pub mod permissions;
+pub mod version;
 pub mod visibility;
 
 pub use module::{ModuleGroup, ModuleInfo, ModuleRef};

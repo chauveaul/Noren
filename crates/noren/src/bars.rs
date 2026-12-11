@@ -194,6 +194,7 @@ fn gtk_button(appkit: isize) -> u8 {
 impl App {
     pub fn new(mtm: MainThreadMarker, sources: Sources) -> anyhow::Result<App> {
         let host = Host::new()?;
+        noren_macos::theme::apply_appearance_override(mtm);
         let dark = noren_macos::theme::scheme(mtm) == noren_css::ColorScheme::Dark;
         let config_path = sources.config_path();
         let (config, config_files, error) =

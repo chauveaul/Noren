@@ -65,6 +65,10 @@ jobs:
           done
       - name: Build release binary
         run: cargo build --release -p noren
+      # NORE-502: the config reference, module pages, CLI reference and noren(5) are generated.
+      - name: Generated docs are current
+        if: matrix.os == 'macos-26'
+        run: cargo build -p noren && python3 scripts/gen-docs.py --check
 
   # NORE-447: restyle and layout budgets (docs/performance.md), release build.
   perf:
@@ -168,6 +172,24 @@ jobs:
       - uses: rustsec/audit-check@v2
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
+
+  # NORE-499: commit subjects carry their NORE key (the changelog is built from them).
+  commit-keys:
+    name: NORE keys in commit subjects
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Check
+        run: |
+          if [ "${{ github.event_name }}" = pull_request ]; then
+            range="${{ github.event.pull_request.base.sha }}..${{ github.event.pull_request.head.sha }}"
+          else
+            range="${{ github.event.before }}..${{ github.sha }}"
+            git cat-file -e "${{ github.event.before }}" 2>/dev/null || range="${{ github.sha }}~1..${{ github.sha }}"
+          fi
+          scripts/check-commit-keys.sh "$range"
 
   # NORE-478: dependencies declared but not used.
   machete:

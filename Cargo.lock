@@ -554,7 +554,7 @@ dependencies = [
 
 [[package]]
 name = "noren"
-version = "0.0.3"
+version = "1.0.0-rc.1"
 dependencies = [
  "anyhow",
  "clap",
@@ -577,10 +577,11 @@ dependencies = [
 
 [[package]]
 name = "noren-config"
-version = "0.0.3"
+version = "1.0.0-rc.1"
 dependencies = [
  "glob",
  "insta",
+ "regex",
  "roxmltree",
  "serde",
  "serde_json",
@@ -589,7 +590,7 @@ dependencies = [
 
 [[package]]
 name = "noren-core"
-version = "0.0.3"
+version = "1.0.0-rc.1"
 dependencies = [
  "insta",
  "noren-config",
@@ -600,7 +601,7 @@ dependencies = [
 
 [[package]]
 name = "noren-css"
-version = "0.0.3"
+version = "1.0.0-rc.1"
 dependencies = [
  "cssparser",
  "insta",
@@ -608,7 +609,7 @@ dependencies = [
 
 [[package]]
 name = "noren-format"
-version = "0.0.3"
+version = "1.0.0-rc.1"
 dependencies = [
  "chrono",
  "noren-config",
@@ -620,7 +621,7 @@ dependencies = [
 
 [[package]]
 name = "noren-ipc"
-version = "0.0.3"
+version = "1.0.0-rc.1"
 dependencies = [
  "libc",
  "serde",
@@ -630,7 +631,7 @@ dependencies = [
 
 [[package]]
 name = "noren-macos"
-version = "0.0.3"
+version = "1.0.0-rc.1"
 dependencies = [
  "block2",
  "dispatch2",
@@ -649,7 +650,7 @@ dependencies = [
 
 [[package]]
 name = "noren-modules"
-version = "0.0.3"
+version = "1.0.0-rc.1"
 dependencies = [
  "chrono",
  "jiff",
@@ -667,14 +668,14 @@ dependencies = [
 
 [[package]]
 name = "noren-plugin"
-version = "0.0.3"
+version = "1.0.0-rc.1"
 dependencies = [
  "serde_json",
 ]
 
 [[package]]
 name = "noren-render"
-version = "0.0.3"
+version = "1.0.0-rc.1"
 dependencies = [
  "noren-core",
  "noren-css",
@@ -1562,6 +1563,10 @@ name = "xmlwriter"
 version = "0.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ec7a2a501ed189703dba8b08142f057e887dfc4b2cc4db2d343ac6376ba3e0b9"
+
+[[package]]
+name = "xtask"
+version = "0.0.0"
 
 [[package]]
 name = "zlib-rs"

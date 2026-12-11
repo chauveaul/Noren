@@ -11,6 +11,7 @@ mod host;
 mod ipc;
 mod logging;
 mod login;
+mod man;
 mod msg;
 mod tooltip;
 
@@ -62,6 +63,32 @@ fn main() -> Result<()> {
         }
         Some(Command::Permissions { ref action }) => {
             let code = commands::permissions(&cli, action.as_ref())?;
+            std::process::exit(code)
+        }
+        Some(Command::Man { ref dir }) => man::write(dir),
+        Some(Command::Theme { ref action }) => commands::theme(&cli, action),
+        Some(Command::Migrate {
+            ref src,
+            ref output,
+            dry_run,
+            diff,
+            force,
+            notch,
+            no_notch,
+        }) => {
+            let notch = if notch || no_notch { Some(notch) } else { None };
+            let code = commands::migrate(
+                src.as_deref(),
+                output.as_deref(),
+                dry_run,
+                diff,
+                force,
+                notch,
+            )?;
+            std::process::exit(code)
+        }
+        Some(Command::CheckUpdate) => {
+            let code = commands::check_update()?;
             std::process::exit(code)
         }
         Some(Command::Completions { shell }) => {

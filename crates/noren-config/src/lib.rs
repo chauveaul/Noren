@@ -7,8 +7,10 @@ pub mod expand;
 pub mod jsonc;
 pub mod load;
 pub mod menu;
+pub mod migrate;
 pub mod paths;
 pub mod schema;
+pub mod themes;
 pub mod trust;
 
 pub use load::{load, LoadError, Loaded};

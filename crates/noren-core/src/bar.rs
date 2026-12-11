@@ -65,7 +65,9 @@ pub fn is_box_module(kind: &str) -> bool {
             | "image"
             | "privacy"
             | "keyboard-state"
-    ) || is_icon_label(kind)
+            | "cpu_graph"
+    ) || kind.starts_with("custom-graph/")
+        || is_icon_label(kind)
 }
 
 /// Modules whose `on-click…` values name the module's own actions (`activate`, `close`), not

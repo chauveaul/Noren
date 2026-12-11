@@ -1,0 +1,111 @@
+---
+source: crates/noren-config/tests/migrate.rs
+expression: "format!(\"{}\\n---\\n{}\", notched.text, report(&notched.changes))"
+---
+// waybar — install to ~/.config/waybar/config.jsonc
+{
+  "layer": "top",
+  "position": "top",
+  "height": 34,
+  "spacing": 0,
+  "margin-top": 8,
+  "margin-left": 12,
+  "margin-right": 12,
+
+  "modules-left":   ["niri/workspaces", "hyprland/submap"],
+  // noren migrate: moved beside the notch, to modules-right
+  "modules-center": [],
+  "modules-right": ["niri/window", "pulseaudio", "network", "cpu", "memory", "battery", "clock", "tray"],
+
+  "niri/workspaces": {
+    "format": "{name}",
+    "on-click": "activate",
+    "sort-by-number": true
+  },
+
+  "hyprland/submap": {
+    "format": "{}",
+    "tooltip": false
+  },
+
+  "niri/window": {
+    "format": "{title}",
+    "max-length": 60,
+    "separate-outputs": true,
+    "rewrite": {
+      "(.*) — Zen Browser": "$1",
+      "^$": "—"
+    }
+  },
+
+  "pulseaudio": {
+    "format": "{icon}  {volume}%",
+    "format-muted": "󰝟  muted",
+    "format-icons": { "headphone": "󰋋", "default": ["󰕿", "󰖀", "󰕾"] },
+    "on-click": "noren audio menu",
+    "on-scroll-up": "noren audio volume +5%",
+    "on-scroll-down": "noren audio volume -5%",
+    "tooltip-format": "{desc}"
+  },
+
+  "network": {
+    "format-wifi": "󰖩  {essid}",
+    "format-ethernet": "󰈀  wired",
+    "format-disconnected": "󰖪  offline",
+    "tooltip-format": "{ifname}  {ipaddr}",
+    "tooltip-format-wifi": "{essid}  {signalStrength}%\n{ipaddr}",
+    "on-click": "open x-apple.systempreferences:com.apple.Network-Settings.extension"
+  },
+
+  "cpu": {
+    "interval": 5,
+    "format": "󰻠  {usage}%",
+    "states": { "warning": 70, "critical": 90 }
+  },
+
+  "memory": {
+    "interval": 5,
+    "format": "󰍛  {percentage}%",
+    "tooltip-format": "{used:0.1f}G / {total:0.1f}G",
+    "states": { "warning": 75, "critical": 90 }
+  },
+
+  "battery": {
+    "interval": 30,
+    "states": { "warning": 25, "critical": 10 },
+    "format": "{icon}  {capacity}%",
+    "format-charging": "󰂄  {capacity}%",
+    "format-plugged": "󰚥  {capacity}%",
+    "format-icons": ["󰁺", "󰁽", "󰂀", "󰂂", "󰁹"],
+    "tooltip-format": "{timeTo}"
+  },
+
+  "clock": {
+    "interval": 30,
+    "format": "{:%H:%M}",
+    "format-alt": "{:%a %d %b  %H:%M}",
+    "tooltip-format": "<tt>{calendar}</tt>",
+    "calendar": {
+      "mode": "month",
+      "format": {
+        "today": "<b>{}</b>"
+      }
+    }
+  },
+
+  "tray": {
+    "icon-size": 15,
+    "spacing": 10
+  }
+}
+
+---
+changed    11  `hyprland/workspaces` → `niri/workspaces`: follows makiwm, AeroSpace, yabai or Spaces
+check      11  `hyprland/submap` isn't available on macOS (submaps don't exist on macOS; AeroSpace users have `aerospace/mode`); remove it
+changed    12  `hyprland/window` → `niri/window`: the focused window's title and app
+changed    12  this Mac has a notch: moved modules-center ("niri/window") to the start of modules-right
+changed    40  `pavucontrol` → `noren audio menu`: pick the output from a menu
+changed    41  `wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%+` → `noren audio volume +5%`: volume via CoreAudio
+changed    42  `wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-` → `noren audio volume -5%`: volume via CoreAudio
+changed    52  `kitty -e nmtui` → `open x-apple.systempreferences:com.apple.Network-Settings.extension`: Network settings
+7 change(s), 1 thing(s) to check

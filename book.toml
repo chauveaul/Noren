@@ -1,0 +1,23 @@
+# The documentation site (NORE-503): `mdbook serve` to preview, published to GitHub Pages by
+# .github/workflows/docs.yml. The source is docs/ itself, so GitHub renders the same pages.
+[book]
+title = "noren"
+description = "A waybar-compatible status bar for macOS"
+authors = ["chauveaul"]
+language = "en"
+src = "docs"
+
+[build]
+build-dir = "target/book"
+create-missing = false
+
+[output.html]
+git-repository-url = "https://github.com/chauveaul/Noren"
+edit-url-template = "https://github.com/chauveaul/Noren/edit/main/{path}"
+site-url = "/Noren/"
+default-theme = "light"
+preferred-dark-theme = "ayu"
+no-section-label = true
+
+[output.html.search]
+limit-results = 20

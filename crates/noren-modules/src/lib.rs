@@ -59,6 +59,8 @@ pub mod user;
 
 #[cfg(feature = "scripting")]
 pub mod custom;
+#[cfg(any(feature = "system", feature = "scripting"))]
+pub mod graph;
 #[cfg(feature = "scripting")]
 pub mod image;
 #[cfg(feature = "wm-makiwm")]
@@ -104,7 +106,7 @@ macro_rules! modules {
 
 modules! {
     "clock" => Clock: ["clock"],
-    "system" => System: ["cpu", "memory", "disk", "load", "temperature", "cpu-graph", "keyboard-state", "user", "systemd-failed-units"],
+    "system" => System: ["cpu", "memory", "disk", "load", "temperature", "cpu_graph", "keyboard-state", "user", "systemd-failed-units"],
     "network" => Network: ["network", "wwan"],
     "audio" => Audio: ["pulseaudio", "pulseaudio/slider", "wireplumber"],
     "media" => Media: ["mpris", "mpd", "cava"],
@@ -139,6 +141,12 @@ const IMPLEMENTED: &[Registration] = &[
         kind: "cpu",
         instancing: runtime::Instancing::Shared,
         factory: system::create_cpu,
+    },
+    #[cfg(feature = "system")]
+    Registration {
+        kind: "cpu_graph",
+        instancing: runtime::Instancing::Shared,
+        factory: system::create_cpu_graph,
     },
     #[cfg(feature = "system")]
     Registration {
@@ -310,6 +318,13 @@ const IMPLEMENTED: &[Registration] = &[
         // waybar runs one script per bar, and scripts read `$WAYBAR_OUTPUT_NAME`.
         instancing: runtime::Instancing::PerOutput,
         factory: custom::create,
+    },
+    #[cfg(feature = "scripting")]
+    Registration {
+        kind: "custom-graph",
+        // waybar runs one script per bar, and scripts read `$WAYBAR_OUTPUT_NAME`.
+        instancing: runtime::Instancing::PerOutput,
+        factory: custom::create_graph,
     },
     #[cfg(feature = "wm-makiwm")]
     Registration {

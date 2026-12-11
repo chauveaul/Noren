@@ -2306,7 +2306,7 @@
   },
   "cpu-graph": {
    "status": "✅",
-   "backend": "same sampler as `cpu`; drawn with CAShapeLayer",
+   "backend": "same sampler as `cpu`; the graph is an SVG tinted with the CSS `color`; noren's `height` sets its size",
    "alternative": "",
    "options": [
     {
@@ -2747,7 +2747,7 @@
   },
   "custom-graph": {
    "status": "✅",
-   "backend": "script output, drawn with CAShapeLayer",
+   "backend": "script output (`percentage`, or the first line's number); drawn as a tinted SVG; noren's `height` sets its size",
    "alternative": "",
    "options": [
     {
@@ -12821,6 +12821,16 @@
    "note": "what noren sees: files, socket, PATH for commands, login item, each permission the config's modules need, logs and the last crash report, displays"
   },
   {
+   "item": "`noren migrate [src] [-o file] [--dry-run|--diff]`",
+   "status": "➕",
+   "note": "converts a Linux waybar config: compositor modules → niri/*, Linux commands → macOS, the notch; keeps comments"
+  },
+  {
+   "item": "`noren check-update`",
+   "status": "➕",
+   "note": "asks GitHub for a newer release when you run it; noren never checks on its own"
+  },
+  {
    "item": "`noren permissions [open <name>]`",
    "status": "➕",
    "note": "the permissions the config's modules need and their state; `open` jumps to the System Settings pane"
@@ -13287,7 +13297,7 @@
  "counts": {
   "✅": 813,
   "🔁": 356,
-  "➕": 52,
+  "➕": 54,
   "❌": 609
  }
 }

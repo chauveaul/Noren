@@ -1,0 +1,16 @@
+// The theme gallery's bar (NORE-522): real modules with fixed text, so screenshots are the same
+// on every Mac and show nothing personal (no Wi-Fi name, window title or tray).
+{
+  "position": "bottom", "layer": "bottom", "height": 40, "width": 1000, "spacing": 4,
+  "modules-left": ["niri/workspaces", "niri/window"],
+  "modules-center": ["clock"],
+  "modules-right": ["pulseaudio", "network", "cpu", "memory", "battery"],
+  "niri/workspaces": {"format": "{index}"},
+  "niri/window": {"format": "noren — README.md"},
+  "clock": {"format": "Thu 11 Dec  09:41", "interval": 3600},
+  "pulseaudio": {"format": "󰕾 62%", "format-muted": "󰕾 62%", "format-bluetooth": "󰕾 62%"},
+  "network": {"format-wifi": "󰖩 Home", "format-ethernet": "󰖩 Home", "format-disconnected": "󰖩 Home", "format-linked": "󰖩 Home"},
+  "cpu": {"format": "󰻠 12%", "states": {"warning": 0}},
+  "memory": {"format": "󰍛 41%"},
+  "battery": {"format": "󰁹 87%", "format-charging": "󰁹 87%", "format-plugged": "󰁹 87%", "format-full": "󰁹 87%"}
+}

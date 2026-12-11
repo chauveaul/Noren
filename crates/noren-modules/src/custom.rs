@@ -99,6 +99,11 @@ pub struct CustomConfig {
     pub exec_on_event: bool,
     pub hide_empty_text: bool,
     pub label: LabelConfig,
+    /// `custom-graph/<name>`: the graph's options and the values so far.
+    pub graph: Option<(
+        crate::graph::GraphConfig,
+        std::sync::Arc<crate::graph::History>,
+    )>,
 }
 
 impl CustomConfig {
@@ -130,6 +135,41 @@ impl CustomConfig {
                 .and_then(Value::as_bool)
                 .unwrap_or(false),
             label: LabelConfig::from_config(c, "{}", false),
+            graph: None,
+        }
+    }
+
+    /// The same options, drawn as a graph (`custom-graph/<name>`).
+    pub fn graph_from_config(c: &Value) -> Self {
+        CustomConfig {
+            graph: Some((
+                crate::graph::GraphConfig::from_config(c),
+                Default::default(),
+            )),
+            ..Self::from_config(c)
+        }
+    }
+
+    /// waybar's graph value for an output: JSON's `percentage`, or the first line's leading
+    /// number (`42` or `42%`) for plain output.
+    pub fn graph_value(&self, out: &Output) -> f64 {
+        if self.json {
+            return out.percentage.unwrap_or(0.0);
+        }
+        let t = out.text.trim();
+        t.strip_suffix('%')
+            .unwrap_or(t)
+            .trim()
+            .parse::<f64>()
+            .ok()
+            .filter(|v| v.is_finite())
+            .unwrap_or(0.0)
+    }
+
+    /// A new output arrived: graphs add a point (redraws of the same output don't).
+    pub fn arrived(&self, out: &Option<Output>) {
+        if let (Some((g, history)), Some(o)) = (&self.graph, out) {
+            history.push(self.graph_value(o), g.datapoints);
         }
     }
 
@@ -149,6 +189,24 @@ impl CustomConfig {
             .arg("percentage", pct);
         let format = cfg.format(None, None, state.alt);
         let label = format.render(&args);
+        if let Some((g, history)) = &self.graph {
+            let tooltip = if !cfg.tooltip {
+                None
+            } else if let Some(f) = cfg.tooltip_format(None) {
+                Some(f.render(&args))
+            } else {
+                out.tooltip.clone()
+            };
+            return Content {
+                visible: true,
+                classes: out.class.clone(),
+                tooltip: tooltip
+                    .filter(|t| !t.is_empty())
+                    .map(|text| TooltipContent { text, markup: true }),
+                children: vec![crate::graph::widget(&history.values(), g)],
+                ..Default::default()
+            };
+        }
         if label.is_empty() {
             return Content::hidden();
         }
@@ -193,16 +251,22 @@ impl CustomConfig {
     }
 }
 
-/// The module.
-pub struct Custom;
+/// The module: `custom/<name>`, or `custom-graph/<name>` drawn as a graph.
+pub struct Custom {
+    graph: bool,
+}
 
 pub fn create(_: &Value) -> Box<dyn Module> {
-    Box::new(Custom)
+    Box::new(Custom { graph: false })
+}
+
+pub fn create_graph(_: &Value) -> Box<dyn Module> {
+    Box::new(Custom { graph: true })
 }
 
 impl Module for Custom {
     fn run(self: Box<Self>, ctx: Ctx) -> BoxFuture {
-        Box::pin(run(ctx))
+        Box::pin(run(ctx, self.graph))
     }
 }
 
@@ -213,8 +277,12 @@ fn env(ctx: &Ctx) -> Vec<(&'static str, String)> {
     ]
 }
 
-async fn run(mut ctx: Ctx) {
-    let cfg = CustomConfig::from_config(&ctx.config);
+async fn run(mut ctx: Ctx, graph: bool) {
+    let cfg = if graph {
+        CustomConfig::graph_from_config(&ctx.config)
+    } else {
+        CustomConfig::from_config(&ctx.config)
+    };
     let mut state = LabelState::default();
     let mut last: Option<Output> = None;
     let env = env(&ctx);
@@ -234,6 +302,7 @@ async fn run(mut ctx: Ctx) {
                 }
                 Command::Set(v) => {
                     last = parse_json(&v.to_string()).ok();
+                    cfg.arrived(&last);
                     show(&ctx, &last, &state);
                 }
                 _ => {}
@@ -265,6 +334,7 @@ async fn run(mut ctx: Ctx) {
             } else {
                 run_exec(&cfg, &exec, &env).await
             };
+            cfg.arrived(&last);
             show(&ctx, &last, &state);
             run_now = false;
         }
@@ -287,6 +357,7 @@ async fn run(mut ctx: Ctx) {
                     Command::Refresh => run_now = true,
                     Command::Set(v) => {
                         last = parse_json(&v.to_string()).ok();
+                        cfg.arrived(&last);
                         show(&ctx, &last, &state);
                     }
                     _ => {}
@@ -372,6 +443,7 @@ async fn continuous(
                             Some(parse_plain(&line))
                         };
                         last = out;
+                        cfg.arrived(&last);
                         match &last {
                             Some(o) => ctx.publish(cfg.render(o, &state)),
                             None => ctx.publish(Content::hidden()),
@@ -390,8 +462,11 @@ async fn continuous(
                     }
                     Some(Command::Set(v)) => {
                         if let Ok(o) = parse_json(&v.to_string()) {
-                            ctx.publish(cfg.render(&o, &state));
                             last = Some(o);
+                            cfg.arrived(&last);
+                            if let Some(o) = &last {
+                                ctx.publish(cfg.render(o, &state));
+                            }
                         }
                     }
                     Some(_) => {}
@@ -430,6 +505,38 @@ async fn idle(mut ctx: Ctx) {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn graphs_take_percentage_or_leading_number() {
+        let json = CustomConfig::graph_from_config(
+            &serde_json::json!({"return-type": "json", "datapoints": 3}),
+        );
+        let plain = CustomConfig::graph_from_config(&serde_json::json!({}));
+        assert_eq!(
+            json.graph_value(&parse_json(r#"{"text": "x", "percentage": 42}"#).unwrap()),
+            42.0
+        );
+        assert_eq!(
+            json.graph_value(&parse_json(r#"{"text": "77"}"#).unwrap()),
+            0.0,
+            "JSON: percentage only"
+        );
+        assert_eq!(plain.graph_value(&parse_plain("63%\nload")), 63.0);
+        assert_eq!(plain.graph_value(&parse_plain("busy")), 0.0);
+        for v in [10.0, 20.0, 30.0, 40.0] {
+            json.arrived(&Some(Output {
+                percentage: Some(v),
+                ..Default::default()
+            }));
+        }
+        assert_eq!(json.graph.as_ref().unwrap().1.values(), [20.0, 30.0, 40.0]);
+        let c = json.render(&Output::default(), &LabelState::default());
+        assert!(c.visible && c.text.is_empty());
+        assert!(c.children[0]
+            .image
+            .as_deref()
+            .is_some_and(|i| i.starts_with("svg:<svg")));
+    }
+
     use super::*;
     use serde_json::json;
 

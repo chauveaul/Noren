@@ -146,8 +146,12 @@ fn rasterize(
 
 /// An SVG rendered by resvg at `scale`.
 fn svg(path: &Path, scale: f64) -> Option<CFRetained<CGImage>> {
-    let data = std::fs::read(path).ok()?;
-    let tree = resvg::usvg::Tree::from_data(&data, &resvg::usvg::Options::default()).ok()?;
+    svg_data(&std::fs::read(path).ok()?, scale)
+}
+
+/// SVG text rendered by resvg at `scale` (`svg:<document>` sources: the graphs).
+fn svg_data(data: &[u8], scale: f64) -> Option<CFRetained<CGImage>> {
+    let tree = resvg::usvg::Tree::from_data(data, &resvg::usvg::Options::default()).ok()?;
     let size = tree.size();
     let (pw, ph) = (
         (size.width() as f64 * scale).ceil().max(1.0) as u32,
@@ -317,6 +321,8 @@ impl Images {
         let tint = template.then_some(color);
         let img = if let Some(name) = src.strip_prefix("sf:") {
             symbol(name, p, scale, color)
+        } else if let Some(doc) = src.strip_prefix("svg:") {
+            svg_data(doc.as_bytes(), scale).and_then(|i| rasterize(&i, pw, p, scale, tint))
         } else if let Some(app) = src.strip_prefix("app:") {
             app_icon(app, p, scale).and_then(|i| match tint {
                 Some(_) => rasterize(&i, p, p, scale, tint),

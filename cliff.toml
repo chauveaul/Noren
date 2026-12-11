@@ -1,0 +1,53 @@
+# git-cliff configuration (NORE-499): `git cliff -o CHANGELOG.md`, or `--latest` for release
+# notes. Commit subjects carry NORE tracking keys, not conventional-commit types (CLAUDE.md):
+# each commit becomes a heading (its subject without the keys), its body bullets, and the keys.
+
+[changelog]
+header = """
+# Changelog
+
+noren's releases, newest first. Generated with [git-cliff](https://git-cliff.org) from the commit
+history: every entry lists the NORE keys of the work it contains.
+
+"""
+body = """
+{% if version -%}
+## {{ version | trim_start_matches(pat="v") }} ({{ timestamp | date(format="%Y-%m-%d") }})
+{% else -%}
+## Unreleased
+{% endif -%}
+{% for commit in commits %}
+{%- set lines = commit.message | split(pat="\n") -%}
+{%- set subject = lines | first -%}
+{%- set parts = subject | split(pat=": ") -%}
+{%- if parts | length > 1 %}
+### {{ parts | slice(start=1) | join(sep=": ") | upper_first }}
+{% else %}
+### {{ subject | upper_first }}
+{% endif %}
+{%- for line in lines | slice(start=1) -%}
+{%- if line is starting_with("- ") %}
+{{ line }}
+{%- elif line is starting_with("  ") and line | trim != "" %} {{ line | trim }}
+{%- endif -%}
+{%- endfor %}
+{% if parts | length > 1 %}
+<sub>{{ parts | first }}</sub>
+
+{% endif %}
+{%- endfor %}
+"""
+trim = true
+footer = ""
+
+[git]
+conventional_commits = false
+filter_unconventional = false
+split_commits = false
+commit_parsers = [
+  { message = "^Merge", skip = true },
+  { message = "^Update .* to [0-9]", skip = true },
+  { message = "^NORE-[0-9]+: release [0-9]", skip = true },
+]
+tag_pattern = "v[0-9].*"
+sort_commits = "newest"

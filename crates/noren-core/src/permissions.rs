@@ -239,7 +239,7 @@ mod tests {
     /// NORE-115: Noren.app's Info.plist explains every permission macOS asks about through it.
     #[test]
     fn bundle_has_usage_strings() {
-        let plist = include_str!("../../../scripts/bundle.sh");
+        let plist = include_str!("../../../packaging/Info.plist");
         for p in Permission::ALL.into_iter().filter(|p| p.needs_bundle()) {
             let key = match p {
                 Permission::SystemAudio => "NSAudioCaptureUsageDescription",
