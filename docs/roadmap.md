@@ -18,6 +18,8 @@ What's planned after 1.0, roughly in order. Nothing here is promised; the
 
 - **Event-driven modules** where macOS allows it: Bluetooth connections, the privacy
   indicators, window titles. Fewer wakeups, faster updates ([performance](performance.md)).
+- **jiff for the clock's formatting**, replacing chrono (unmaintained, RUSTSEC-2026-0543;
+  noren only uses it for locale-aware `strftime`).
 - **Group drawers:** `always-visible-class` and the `.drawer-leader` node.
 - **More languages** for noren's own messages (English and French today): contributions
   welcome, one `.ftl` file each.
