@@ -139,7 +139,7 @@ Config name is what goes in `modules-left` etc.; the man page is `waybar-<page>(
 
 | Config name | Man page | Status | macOS backend / reason | Alternative | Options | CSS selectors |
 |---|---|---|---|---|---|---|
-| `backlight` | [backlight](#backlight) | 🔁 | DisplayServices: the built-in panel and Apple displays it drives; DDC/CI for other external monitors isn't built yet (NORE-323) |  | 26 | 1 |
+| `backlight` | [backlight](#backlight) | 🔁 | DisplayServices: the built-in panel and Apple displays it drives; DDC/CI (IOAVService, Apple Silicon) for other external monitors |  | 26 | 1 |
 | `backlight/slider` | [backlight-slider](#backlight-slider) | 🔁 | same backend as `backlight`, drawn as a native slider |  | 6 | 0 |
 | `battery` | [battery](#battery) | 🔁 | IOPowerSources + AppleSmartBattery (IOKit); `{cycles}`/`{health}` available on macOS too |  | 34 | 5 |
 | `bluetooth` | [bluetooth](#bluetooth) | 🔁 | IOBluetooth, only inside Noren.app (the Bluetooth permission; a bare binary shows `no-controller`); peripheral batteries from IOBluetooth and the IORegistry; polled every `interval` (5 s); no `disabled` (rfkill) state and no discoverable/discovering/pairable classes |  | 33 | 9 |
@@ -218,7 +218,7 @@ Not modules any more: `wlr/workspaces` (removed upstream, use `ext/workspaces`).
 
 ### backlight
 
-**🔁** DisplayServices: the built-in panel and Apple displays it drives; DDC/CI for other external monitors isn't built yet (NORE-323)
+**🔁** DisplayServices: the built-in panel and Apple displays it drives; DDC/CI (IOAVService, Apple Silicon) for other external monitors
 
 | Option | Type | Default | Status | Notes |
 |---|---|---|---|---|

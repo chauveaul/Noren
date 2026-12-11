@@ -5,6 +5,7 @@
 //! `docs/adr/003-threading-model.md` for how updates flow from module workers to the main thread.
 
 pub mod bar;
+pub mod ddc;
 pub mod geometry;
 pub mod i18n;
 pub mod layout;

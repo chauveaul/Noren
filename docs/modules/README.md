@@ -9,7 +9,7 @@ Status: ✅ same as waybar · 🔁 macOS substitute · ➕ noren extension · �
 
 | Module | Status | How on macOS |
 |---|---|---|
-| [`backlight`](backlight.md) | 🔁 | DisplayServices: the built-in panel and Apple displays it drives; DDC/CI for other external monitors isn't built yet (NORE-323) |
+| [`backlight`](backlight.md) | 🔁 | DisplayServices: the built-in panel and Apple displays it drives; DDC/CI (IOAVService, Apple Silicon) for other external monitors |
 | [`backlight/slider`](backlight-slider.md) | 🔁 | same backend as `backlight`, drawn as a native slider |
 | [`battery`](battery.md) | 🔁 | IOPowerSources + AppleSmartBattery (IOKit); `{cycles}`/`{health}` available on macOS too |
 | [`bluetooth`](bluetooth.md) | 🔁 | IOBluetooth, only inside Noren.app (the Bluetooth permission; a bare binary shows `no-controller`); peripheral batteries from IOBluetooth and the IORegistry; polled every `interval` (5 s); no `disabled` (rfkill) state and no discoverable/discovering/pairable classes |

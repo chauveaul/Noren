@@ -345,7 +345,7 @@
   },
   "backlight": {
    "status": "🔁",
-   "backend": "DisplayServices: the built-in panel and Apple displays it drives; DDC/CI for other external monitors isn't built yet (NORE-323)",
+   "backend": "DisplayServices: the built-in panel and Apple displays it drives; DDC/CI (IOAVService, Apple Silicon) for other external monitors",
    "alternative": "",
    "options": [
     {

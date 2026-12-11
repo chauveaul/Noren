@@ -9,9 +9,8 @@ What's planned after 1.0, roughly in order. Nothing here is promised; the
 - **Notarized releases.** The pipeline is built (Developer ID signing, notarization,
   stapling); it needs the Apple Developer account. Then the DMG opens without a warning and the
   local signing certificate becomes optional.
-- **External monitor brightness.** `backlight` over DDC/CI for monitors macOS doesn't drive
-  itself.
-- **Styled popovers.** Menus and the calendar drawn with your CSS instead of native menus.
+- **Styled calendar popover.** The clock's calendar drawn with your CSS, like module menus
+  already are when the style has `menu` rules.
 - **Stage Manager**, checked and adjusted.
 
 ## Later

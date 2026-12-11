@@ -2,7 +2,7 @@
 //! runtime (ADR-008): the built-in panel, and Apple displays that DisplayServices can drive.
 //! There's no change notification, so readers poll (a read is about 2.5 ms).
 //!
-//! External monitors over DDC/CI (IOAVService) aren't here yet (NORE-323).
+//! Other external monitors go over DDC/CI ([`crate::ddc`], NORE-323).
 
 use std::ffi::c_void;
 use std::sync::OnceLock;
@@ -63,8 +63,17 @@ pub struct Panel {
     pub brightness: f32,
 }
 
+/// Whether DisplayServices drives display `id` (else it's DDC/CI's).
+fn ds_drives(id: u32) -> bool {
+    // SAFETY: a plain call on a display id.
+    ds().is_some_and(|ds| ds.can_change.is_none_or(|f| unsafe { f(id) }))
+}
+
 /// The brightness of display `id` (0…1).
 pub fn get(id: u32) -> Option<f32> {
+    if !ds_drives(id) {
+        return crate::ddc::get(id);
+    }
     let ds = ds()?;
     let mut v = 0f32;
     // SAFETY: a plain call with an out-pointer to a live f32.
@@ -74,13 +83,34 @@ pub fn get(id: u32) -> Option<f32> {
 
 /// Sets display `id`'s brightness (clamped to 0…1).
 pub fn set(id: u32, value: f32) -> bool {
+    if !ds_drives(id) {
+        return crate::ddc::set(id, value);
+    }
     let Some(ds) = ds() else { return false };
     // SAFETY: a plain call.
     unsafe { (ds.set)(id, value.clamp(0.0, 1.0)) == 0 }
 }
 
-/// Every online display whose brightness DisplayServices can read, built-in first.
+/// Every online display whose brightness can be read (DisplayServices, then DDC/CI),
+/// built-in first.
 pub fn panels() -> Vec<Panel> {
+    let mut out = ds_panels();
+    for id in crate::ddc::displays() {
+        if out.iter().any(|p| p.id == id) {
+            continue;
+        }
+        if let Some(brightness) = crate::ddc::get(id) {
+            out.push(Panel {
+                id,
+                builtin: false,
+                brightness,
+            });
+        }
+    }
+    out
+}
+
+fn ds_panels() -> Vec<Panel> {
     let Some(ds) = ds() else { return vec![] };
     let mut ids = [0u32; 16];
     let mut n = 0u32;

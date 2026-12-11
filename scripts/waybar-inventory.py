@@ -26,7 +26,7 @@ WAYBAR_VERSION = "0.16.0"
 # ---------------------------------------------------------------------------------------------
 WM_ALT = "use `niri/*` (makiwm), or noren's `aerospace/*` / `yabai/*` modules"
 MODULES = {
-    "backlight": (SUB, "DisplayServices: the built-in panel and Apple displays it drives; DDC/CI for other external monitors isn't built yet (NORE-323)", ""),
+    "backlight": (SUB, "DisplayServices: the built-in panel and Apple displays it drives; DDC/CI (IOAVService, Apple Silicon) for other external monitors", ""),
     "backlight-slider": (SUB, "same backend as `backlight`, drawn as a native slider", ""),
     "battery": (SUB, "IOPowerSources + AppleSmartBattery (IOKit); `{cycles}`/`{health}` available on macOS too", ""),
     "bluetooth": (SUB, "IOBluetooth, only inside Noren.app (the Bluetooth permission; a bare binary shows `no-controller`); peripheral batteries from IOBluetooth and the IORegistry; polled every `interval` (5 s); no `disabled` (rfkill) state and no discoverable/discovering/pairable classes", ""),

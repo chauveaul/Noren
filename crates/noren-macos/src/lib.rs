@@ -14,6 +14,7 @@ pub mod brightness;
 pub mod camera;
 pub mod cf;
 pub mod clicks;
+pub mod ddc;
 pub mod display;
 pub mod events;
 pub mod input;

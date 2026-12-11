@@ -82,8 +82,11 @@ this page is the short list of things you'd trip over while daily-driving the ba
   too); no Intel Mac has run it.
 - **backlight (M4):** DisplayServices drives the built-in panel (and Apple displays it
   supports); `device` is `builtin`/`eDP-1` or a display id, since macOS has no
-  `intel_backlight`-style names. Other external monitors need DDC/CI, which isn't built
-  (NORE-323, needs a monitor to test). Keyboard backlights aren't covered. Brightness is polled
+  `intel_backlight`-style names. Other external monitors go over DDC/CI (NORE-323, Apple
+  Silicon): read at most every 10 s, since DDC is slow and some monitors dislike polling, so a
+  change from the monitor's own buttons shows within 10 s. It hasn't met a real monitor yet;
+  monitors with DDC/CI turned off in their menu aren't listed. Keyboard backlights aren't
+  covered. Brightness is polled
   every `interval` (no change notification exists), so a change from the keyboard shows within
   2 s.
 - **bluetooth (M4):** IOBluetooth is behind the Bluetooth permission, and macOS kills a
