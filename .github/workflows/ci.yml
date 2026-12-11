@@ -93,13 +93,11 @@ jobs:
           shared-key: release
       - run: cargo test --release -p noren-core --test perf -- --ignored --nocapture
 
-  # NORE-472: real bars drawn offscreen against tests/golden. Goldens are per backing scale;
-  # the ones committed were recorded @2x, runners draw @1x. Until @1x goldens are committed (from
-  # this job's artifact), a mismatch doesn't fail the build.
+  # NORE-472: real bars drawn offscreen against tests/golden (per backing scale: runners draw
+  # @1x, Retina Macs @2x). A mismatch uploads actual and diff images.
   golden:
     name: golden images
     runs-on: macos-26
-    continue-on-error: true
     steps:
       - uses: actions/checkout@v4
       - name: Install Rust toolchain
@@ -177,6 +175,10 @@ jobs:
   audit:
     name: cargo-audit
     runs-on: ubuntu-latest
+    # The action reports through a check run; exceptions live in .cargo/audit.toml.
+    permissions:
+      contents: read
+      checks: write
     steps:
       - uses: actions/checkout@v4
       - uses: rustsec/audit-check@v2

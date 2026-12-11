@@ -1,0 +1,4 @@
+# cargo-audit (CI's audit job). Same exceptions as deny.toml, with the same reasons.
+[advisories]
+# chrono is unmaintained (informational); the clock moves to jiff (docs/roadmap.md).
+ignore = ["RUSTSEC-2026-0543"]

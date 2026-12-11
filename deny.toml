@@ -6,7 +6,11 @@ all-features = true
 [advisories]
 version = 2
 yanked = "deny"
-ignore = []
+ignore = [
+    # chrono is unmaintained (informational, no vulnerability). The clock uses it for
+    # locale-aware strftime; moving that to jiff is on the roadmap.
+    { id = "RUSTSEC-2026-0543", reason = "unmaintained only; migration to jiff planned" },
+]
 
 [licenses]
 version = 2

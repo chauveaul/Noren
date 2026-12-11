@@ -8,9 +8,11 @@ publish = false
 
 [dependencies]
 anyhow.workspace = true
-serde_json.workspace = true
 core-foundation = "0.10"
 core-foundation-sys = "0.8"
-objc2.workspace = true
 objc2-foundation = { workspace = true, features = ["NSString", "NSArray", "NSURL"] }
 objc2-app-kit = { workspace = true, features = ["NSWorkspace", "NSRunningApplication", "NSImage", "NSBitmapImageRep", "NSImageRep"] }
+
+[package.metadata.cargo-machete]
+# Not called directly: it switches on the Foundation features objc2-app-kit's types need.
+ignored = ["objc2-foundation"]
