@@ -16,7 +16,9 @@ only when a configured module needs one, and keeps working, degraded, without it
   pane. `noren doctor` includes the same report: `✗` when a module can't work, `!` when it
   degrades.
 - Location, Bluetooth and System Audio need the usage strings in `Noren.app`'s Info.plist
-  (`scripts/bundle.sh`); a bare `noren` binary is denied without a prompt. Accessibility and
+  (`scripts/bundle.sh`); a bare `noren` binary is denied without a prompt. A link to the app's
+  binary (Homebrew's `noren`) counts as the app: noren runs itself again from inside
+  `Noren.app`. Accessibility and
   Screen Recording are granted to whatever process runs noren (Terminal when run from it).
 - macOS ties grants to the bundle id and signature: sign with `scripts/signing-cert.sh` so
   they survive rebuilds.

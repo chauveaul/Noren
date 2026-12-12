@@ -22,6 +22,7 @@ use clap::Parser;
 use crate::cli::{Cli, Command};
 
 fn main() -> Result<()> {
+    reexec_inside_bundle();
     let cli = Cli::parse();
     logging::init(cli.log_level)?;
     // NORE-486: NOREN_LANG, else macOS's preferred languages, else LANG; English otherwise.
@@ -152,4 +153,58 @@ fn run_bar(cli: &Cli) -> Result<()> {
         }
     });
     Ok(())
+}
+
+/// Started through a link to the app's binary (Homebrew's `noren` is one), macOS takes the
+/// link's path as the program and doesn't see Noren.app: no bundle id, so no Location, Bluetooth
+/// or audio capture, and `noren doctor` reports them as needing the app. Run again from the real
+/// path, keeping the arguments and environment. If exec fails, carry on as before.
+fn reexec_inside_bundle() {
+    use std::os::unix::process::CommandExt;
+    let Ok(exe) = std::env::current_exe() else {
+        return;
+    };
+    let Ok(real) = std::fs::canonicalize(&exe) else {
+        return;
+    };
+    if let Some(real) = bundle_target(&exe, &real) {
+        let err = std::process::Command::new(real)
+            .args(std::env::args_os().skip(1))
+            .exec();
+        eprintln!("noren: couldn't run {}: {err}", real.display());
+    }
+}
+
+/// The binary to run instead, when `exe` is a link into an app bundle's `Contents/MacOS`.
+fn bundle_target<'a>(
+    exe: &std::path::Path,
+    real: &'a std::path::Path,
+) -> Option<&'a std::path::Path> {
+    let in_bundle = real
+        .parent()
+        .is_some_and(|dir| dir.ends_with("Contents/MacOS"))
+        && real
+            .ancestors()
+            .any(|a| a.extension().is_some_and(|e| e == "app"));
+    (exe != real && in_bundle).then_some(real)
+}
+
+#[cfg(test)]
+mod bundle_tests {
+    use super::bundle_target;
+    use std::path::Path;
+
+    #[test]
+    fn links_into_the_app_run_the_app() {
+        let real = Path::new("/Applications/Noren.app/Contents/MacOS/noren");
+        assert_eq!(
+            bundle_target(Path::new("/opt/homebrew/bin/noren"), real),
+            Some(real)
+        );
+        // Already the real path: nothing to do (and no loop after the exec).
+        assert_eq!(bundle_target(real, real), None);
+        // A link to a bare binary stays as it is.
+        let bare = Path::new("/Users/me/src/noren/target/release/noren");
+        assert_eq!(bundle_target(Path::new("/usr/local/bin/noren"), bare), None);
+    }
 }
