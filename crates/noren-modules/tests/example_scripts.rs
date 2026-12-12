@@ -83,7 +83,9 @@ fn pomodoro_cycles() {
     run(Some("toggle"));
     let v = json(&run(None));
     assert_eq!(v["class"], "work");
-    assert_eq!(v["text"], "10:00");
+    // A slow runner can cross a second boundary between the toggle and this read.
+    let text = v["text"].as_str().unwrap();
+    assert!(text == "10:00" || text == "09:59", "{text}");
     run(Some("toggle"));
     assert_eq!(json(&run(None))["class"], "paused");
     run(Some("reset"));
