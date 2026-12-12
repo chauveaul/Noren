@@ -32,7 +32,8 @@ jobs:
         run: |
           DICT=""
           if [ "${{ matrix.target }}" = css_parse ]; then DICT="-dict=fuzz/css.dict"; fi
-          cargo +nightly fuzz run ${{ matrix.target }} -- -max_total_time=300 $DICT
+          # cargo-fuzz defaults to the platform it was built for, and the prebuilt one is x86_64.
+          cargo +nightly fuzz run --target aarch64-apple-darwin ${{ matrix.target }} -- -max_total_time=300 $DICT
       - name: Upload crashes
         if: failure()
         uses: actions/upload-artifact@v4
