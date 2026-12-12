@@ -3,6 +3,28 @@
 noren's releases, newest first. Generated with [git-cliff](https://git-cliff.org) from the commit
 history: every entry lists the NORE keys of the work it contains.
 
+## 1.0.0-rc.2 (2026-12-12)
+
+### Dogfood fixes and the last waybar gaps
+
+- Exclusive zones on makiwm: `exclusive` now reserves the bar's strip, so tiled windows stop
+  under the bar (needs makiwm 0.4.12; older makiwm logs once and carries on). `noren migrate`
+  keeps `exclusive`.
+- Module menus (`menu`, `menu-file`, `menu-actions`) are drawn with the style's `menu` and
+  `menuitem` rules when it has any, with submenus, the keyboard (arrows, Return, Esc) and
+  click-away; `noren msg menu <module>` opens one.
+- Brightness on external monitors over DDC/CI (Apple Silicon, IOAVService).
+- niri/window: `{row}`, `{max_row}`, `format-stacked` and `.stacked`; workspace taskbars get
+  `hide-duplicates`.
+- `noren msg inspect --selectors` lists which of the style's selectors match nothing.
+- `noren doctor` checks that the style's fonts are installed.
+- GTK's button sizes (Adwaita `min-height: 24px`, padding) in the default style, with min sizes
+  on the content box as in GTK; a visual diff against waybar's reference screenshots.
+- Stage Manager checked: no overlap with the bar.
+- CI: the nightly fuzz job builds for the runner's arm64 target.
+
+<sub>NORE-98 NORE-252 NORE-323 NORE-425 NORE-426 NORE-427 NORE-432 NORE-433 NORE-436 NORE-441 NORE-474 NORE-477 NORE-472 NORE-478 NORE-500 NORE-534</sub>
+
 ## 1.0.0-rc.1 (2026-12-11)
 
 ### M6 release candidate
