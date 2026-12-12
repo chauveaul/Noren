@@ -10,8 +10,8 @@
 
   outputs = { self, nixpkgs }:
     let
-      version = "1.0.0-rc.1";
-      hash = "sha256-OEJ+Q2Jpkbi9FM/RrnvvIvq0m1t5q3t6ynIbga7x0Pk=";
+      version = "1.0.0-rc.2";
+      hash = "sha256-vl0kdhWuJ7JT1QENkATb6tUwe580qMZoUv98k/snOhs=";
       systems = [ "aarch64-darwin" "x86_64-darwin" ];
       forAll = f: nixpkgs.lib.genAttrs systems (system: f nixpkgs.legacyPackages.${system});
     in
