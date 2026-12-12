@@ -107,7 +107,10 @@ pub fn format_pow(p: &Pow, spec: &str) -> Result<String, FormatError> {
         }
     }
     if !digits.is_empty() {
-        width = digits.parse().unwrap_or(0);
+        width = digits.parse().unwrap_or(usize::MAX);
+        if width > MAX_COUNT {
+            return fail("width or precision over 4096");
+        }
     }
     const UNITS: [&str; 6] = ["", "k", "M", "G", "T", "P"];
     let binary = match base_pref {
@@ -529,18 +532,26 @@ impl FormatString {
     }
 }
 
+/// The largest width or precision a field may ask for. fmt has no limit, but a bar label never
+/// needs more, and `{:55555557555556}` would otherwise try to allocate terabytes of padding.
+const MAX_COUNT: usize = 4096;
+
 fn count(c: &Count, args: &Args) -> Result<Option<usize>, FormatError> {
-    match c {
-        Count::Unset => Ok(None),
-        Count::Fixed(n) => Ok(Some(*n)),
+    let n = match c {
+        Count::Unset => return Ok(None),
+        Count::Fixed(n) => *n,
         Count::Arg(r) => match args.get(r)? {
             Value::Int(n) => match usize::try_from(*n) {
-                Ok(n) => Ok(Some(n)),
-                Err(_) => fail("negative width or precision"),
+                Ok(n) => n,
+                Err(_) => return fail("negative width or precision"),
             },
-            _ => fail("width or precision argument is not an integer"),
+            _ => return fail("width or precision argument is not an integer"),
         },
+    };
+    if n > MAX_COUNT {
+        return fail("width or precision over 4096");
     }
+    Ok(Some(n))
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1253,6 +1264,26 @@ mod tests {
         assert_eq!(FormatString::new("{t:%M:%S}").render(&args), "02:05");
         assert_eq!(FormatString::new("{t:%H:%M:%S}").render(&args), "01:02:05");
         assert_eq!(FormatString::new("{t:%T}").render(&args), "01:02:05");
+    }
+
+    // Found by the format_parse fuzz target: a huge width allocated terabytes of padding.
+    #[test]
+    fn huge_widths_fail_instead_of_allocating() {
+        let args = Args::new().positional(3).arg("w", 1i64 << 40);
+        for src in [
+            "{:55555557555556}",
+            "{:.55555557555556}",
+            "{:{w}}",
+            "{0:>{w}}",
+        ] {
+            let f = FormatString::new(src);
+            assert!(f.try_render(&args).is_err(), "{src}");
+            assert_eq!(f.render(&args), src);
+        }
+        let size = Pow::new(1536, "B", true);
+        assert!(format_pow(&size, ">8kiB").is_ok());
+        assert!(format_pow(&size, ">99999999999kiB").is_err());
+        assert_eq!(FormatString::new("{:>4096}").render(&args).len(), 4096);
     }
 
     #[test]

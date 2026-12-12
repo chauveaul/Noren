@@ -12967,7 +12967,7 @@
   {
    "item": "fmt format strings (`{name:>3}`, `{used:0.1f}`, `{:{w}}`)",
    "status": "✅",
-   "note": "fmt/std::format fill, align, sign, `#`, `0`, width, precision and types; fmt's column widths and float output"
+   "note": "fmt/std::format fill, align, sign, `#`, `0`, width, precision and types; fmt's column widths and float output. Widths and precisions over 4096 are refused (shown as text, like an invalid format)"
   },
   {
    "item": "chrono specs (`{:%H:%M}`, `{:L%A}`)",

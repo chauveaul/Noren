@@ -21,7 +21,9 @@ history: every entry lists the NORE keys of the work it contains.
 - GTK's button sizes (Adwaita `min-height: 24px`, padding) in the default style, with min sizes
   on the content box as in GTK; a visual diff against waybar's reference screenshots.
 - Stage Manager checked: no overlap with the bar.
-- CI: the nightly fuzz job builds for the runner's arm64 target.
+- Format strings refuse widths and precisions over 4096 (shown as text, like any invalid
+  format) instead of trying to allocate them: `{:55555557555556}` aborted the bar. Found by the
+  fuzzer, which now builds for the runner's arm64 target and runs every night again.
 
 <sub>NORE-98 NORE-252 NORE-323 NORE-425 NORE-426 NORE-427 NORE-432 NORE-433 NORE-436 NORE-441 NORE-474 NORE-477 NORE-472 NORE-478 NORE-500 NORE-534</sub>
 

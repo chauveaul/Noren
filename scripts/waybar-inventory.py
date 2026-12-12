@@ -280,7 +280,7 @@ RUNTIME = [
     ("Invalid config on reload", EXT, "the last good config stays and an error strip (`label#noren-error.error`) shows the message"),
     ("GTK menus (`menu-file`)", SUB, "the GtkBuilder XML subset, drawn by noren as GTK's nodes when the style styles menus (keyboard: ↑ ↓ → ← Return Esc), else a native NSMenu"),
     ("Cursor shapes (`cursor` option)", SUB, "NSCursor equivalents for the cursor-shape-v1 names; unknown names → arrow"),
-    ("fmt format strings (`{name:>3}`, `{used:0.1f}`, `{:{w}}`)", SAME, "fmt/std::format fill, align, sign, `#`, `0`, width, precision and types; fmt's column widths and float output"),
+    ("fmt format strings (`{name:>3}`, `{used:0.1f}`, `{:{w}}`)", SAME, "fmt/std::format fill, align, sign, `#`, `0`, width, precision and types; fmt's column widths and float output. Widths and precisions over 4096 are refused (shown as text, like an invalid format)"),
     ("chrono specs (`{:%H:%M}`, `{:L%A}`)", SAME, "chrono strftime; `L` uses the `locale` option; `%E`/`%O` modifiers are ignored; glibc `%-d` padding flags are accepted"),
     ("Invalid format string or missing argument", SUB, "waybar throws; noren shows the format string as text and logs once"),
     ("Pango markup in formats", SUB, "subset: span attributes (foreground, background, font_*, weight, style, size, rise, underline, strikethrough, alpha), b/i/u/s/tt/big/small/sub/sup"),

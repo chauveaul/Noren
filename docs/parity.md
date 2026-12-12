@@ -104,7 +104,7 @@ This matrix is the definition of done for 1.0: every ✅ and 🔁 row works, eve
 | Invalid config on reload | ➕ | the last good config stays and an error strip (`label#noren-error.error`) shows the message |
 | GTK menus (`menu-file`) | 🔁 | the GtkBuilder XML subset, drawn by noren as GTK's nodes when the style styles menus (keyboard: ↑ ↓ → ← Return Esc), else a native NSMenu |
 | Cursor shapes (`cursor` option) | 🔁 | NSCursor equivalents for the cursor-shape-v1 names; unknown names → arrow |
-| fmt format strings (`{name:>3}`, `{used:0.1f}`, `{:{w}}`) | ✅ | fmt/std::format fill, align, sign, `#`, `0`, width, precision and types; fmt's column widths and float output |
+| fmt format strings (`{name:>3}`, `{used:0.1f}`, `{:{w}}`) | ✅ | fmt/std::format fill, align, sign, `#`, `0`, width, precision and types; fmt's column widths and float output. Widths and precisions over 4096 are refused (shown as text, like an invalid format) |
 | chrono specs (`{:%H:%M}`, `{:L%A}`) | ✅ | chrono strftime; `L` uses the `locale` option; `%E`/`%O` modifiers are ignored; glibc `%-d` padding flags are accepted |
 | Invalid format string or missing argument | 🔁 | waybar throws; noren shows the format string as text and logs once |
 | Pango markup in formats | 🔁 | subset: span attributes (foreground, background, font_*, weight, style, size, rise, underline, strikethrough, alpha), b/i/u/s/tt/big/small/sub/sup |
