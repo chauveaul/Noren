@@ -48,7 +48,7 @@ block2 = "0.6"
 
 # noren-only
 cssparser = "0.38"
-taffy = { version = "0.16", default-features = false, features = ["std", "taffy_tree", "flexbox", "content_size"] }
+taffy = { version = "0.17", default-features = false, features = ["std", "taffy_tree", "flexbox", "content_size"] }
 unicode-segmentation = "1.14"
 glob = "0.3"
 tokio = { version = "1.47", features = ["rt-multi-thread", "time", "process", "sync", "io-util", "macros", "net", "signal"] }
